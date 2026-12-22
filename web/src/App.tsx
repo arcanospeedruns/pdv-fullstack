@@ -6,8 +6,11 @@ import { ReportPage } from "./report/ReportPage";
 export function App() {
   return (
     <>
-      <nav className="top" aria-label="Principal">
-        <span className="brand">PDV</span>
+      <nav className="side" aria-label="Principal">
+        <span className="brand">
+          <img src="/favicon.svg" alt="" width="28" height="28" />
+          PDV
+        </span>
         <NavLink to="/" end>
           Caixa
         </NavLink>
