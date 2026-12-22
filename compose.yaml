@@ -1,0 +1,48 @@
+services:
+  db:
+    # Os testes usam a mesma versão (api/tests/conftest.py).
+    image: postgres:18
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?copie .env.example para .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?copie .env.example para .env}
+      POSTGRES_DB: ${POSTGRES_DB:?copie .env.example para .env}
+    volumes:
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 30s
+
+  api:
+    build: ./api
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      HOST: 0.0.0.0
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request; urllib.request.urlopen("http://127.0.0.1:8000/health/live", timeout=2)
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+    develop:
+      # Usado por `docker compose up --watch`.
+      watch:
+        - action: sync+restart
+          path: ./api/src
+          target: /app/src
+        - action: rebuild
+          path: ./api/uv.lock
+
+volumes:
+  db-data:
