@@ -20,3 +20,6 @@ Thumbs.db
 
 # Node
 node_modules/
+
+# Cópia do banco (docs/runbooks/ambiente.md)
+*.dump

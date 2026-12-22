@@ -1,6 +1,6 @@
 # PDV Full Stack
 
-API em Python 3.13 (FastAPI, SQLAlchemy síncrono, psycopg) com PostgreSQL 18, em `api/`. Serviço de recibos em Python, com SQLite, em `receipts/`, ligado à API por RabbitMQ. Tela em React + TypeScript (Vite, TanStack Query, openapi-fetch), em `web/`. O mapa do código e as decisões estão no `README.md`.
+API em Python 3.13 (FastAPI, SQLAlchemy síncrono, psycopg) com PostgreSQL 18, em `api/`. Serviço de recibos em Python, com SQLite, em `receipts/`, ligado à API por RabbitMQ. Tela em React + TypeScript (Vite, TanStack Query, openapi-fetch), em `web/`. O mapa do código está em `docs/desenvolvimento.md`, as decisões em `docs/decisoes.md` e o que fazer quando algo falha em `docs/runbooks/`.
 
 ## Comandos
 
@@ -53,6 +53,7 @@ Rodar dentro de `web/`:
 - Na tela, toda chamada à API passa por `unwrap` e todo erro é decidido pelo `code`, nunca pelo texto.
 - O `request_id` nasce com o carrinho ou o formulário, não no envio: a repetição automática depende disso.
 - Simulação de pagamento ou nota fiscal sempre marcada como simulação.
+- Decisão nova vai em `docs/decisoes.md`. O `README.md` fica curto, só com o que já funciona.
 - Commits só no nome do autor, sem linha de coautoria.
 
 ## Armadilhas
