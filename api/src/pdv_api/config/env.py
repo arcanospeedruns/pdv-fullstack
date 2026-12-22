@@ -2,7 +2,7 @@ from typing import Annotated, Literal
 from zoneinfo import ZoneInfo
 
 from fastapi import Depends, Request
-from pydantic import Field, PostgresDsn
+from pydantic import AmqpDsn, Field, PostgresDsn
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -18,6 +18,12 @@ class Env(BaseSettings):
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
     # Define quando o dia da loja começa e termina, no relatório. O banco continua em UTC.
     store_timezone: ZoneInfo = ZoneInfo("America/Sao_Paulo")
+
+
+class PublisherEnv(Env):
+    """O que o publicador precisa a mais. A API não fala com a fila, então não pede esta URL."""
+
+    rabbitmq_url: AmqpDsn
 
 
 def get_store_timezone(request: Request) -> ZoneInfo:

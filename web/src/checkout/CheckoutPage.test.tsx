@@ -1,6 +1,6 @@
-import { screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { cashSession, product } from "../test-data";
 import { type Handlers, list, refuse, renderApp } from "../test-server";
 
@@ -18,8 +18,16 @@ const sale = {
   created_at: "2026-12-22T12:00:00Z",
 };
 
+const receipt = {
+  sale_id: 31,
+  text: "RECIBO SIMULADO\nVenda 31",
+  created_at: "2026-12-22T12:00:01Z",
+};
+const receiptNotReady = { status: 404, body: { code: "RECEIPT_NOT_FOUND", message: "" } };
+
 const base: Handlers = {
   "GET /cash-sessions": () => list(cashSession()),
+  "GET /receipts-api/receipts/31": () => ({ body: receipt }),
   "GET /products": ({ url }) => {
     const search = url.searchParams.get("search")?.toUpperCase() ?? "";
     return list(
@@ -31,6 +39,7 @@ const base: Handlers = {
 };
 
 beforeEach(() => localStorage.setItem("pdv.register", "1"));
+afterEach(() => vi.useRealTimers());
 
 /** Digita como um leitor: sem esperar a resposta de um código para mandar o outro. */
 async function scan(user: ReturnType<typeof userEvent.setup>, ...codes: string[]) {
@@ -191,4 +200,48 @@ it("fecha o caixa com a versão do resumo que está na tela", async () => {
 
   expect(await screen.findByText(/Faltaram R\$\s2,00 na gaveta/)).toBeTruthy();
   expect(sent).toMatchObject({ expected_version: 4, counted_cents: 9_800 });
+});
+
+it("espera o recibo, que chega depois da venda", async () => {
+  let asked = 0;
+  renderApp("/", {
+    ...base,
+    "POST /sales": () => ({ status: 201, body: sale }),
+    "GET /receipts-api/receipts/31": () => {
+      asked += 1;
+      return asked === 1 ? receiptNotReady : { body: receipt };
+    },
+  });
+  const user = userEvent.setup();
+
+  await scan(user, "CAFE");
+  await screen.findByLabelText("Quantidade de Café");
+  await user.keyboard("{F2}{Enter}");
+
+  expect(await screen.findByText("Gerando o recibo…")).toBeTruthy();
+  expect(await screen.findByText(/RECIBO SIMULADO/, {}, { timeout: 3_000 })).toBeTruthy();
+  // O recibo chegou sem tirar o foco do botão: Enter continua indo para a próxima venda.
+  expect(document.activeElement?.textContent).toBe("Próxima venda");
+});
+
+it("com o serviço de recibos fora do ar, a venda segue e dá para buscar depois", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  let isDown = true;
+  renderApp("/", {
+    ...base,
+    "POST /sales": () => ({ status: 201, body: sale }),
+    "GET /receipts-api/receipts/31": () => (isDown ? "sem resposta" : { body: receipt }),
+  });
+  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+
+  await scan(user, "CAFE");
+  await screen.findByLabelText("Quantidade de Café");
+  await user.keyboard("{F2}{Enter}");
+  await screen.findByText("Gerando o recibo…");
+  await act(() => vi.advanceTimersByTimeAsync(15_000));
+
+  expect(screen.getByText(/A venda está gravada, mas o recibo/)).toBeTruthy();
+  isDown = false;
+  await user.click(screen.getByRole("button", { name: "Buscar de novo" }));
+  expect(await screen.findByText(/RECIBO SIMULADO/)).toBeTruthy();
 });

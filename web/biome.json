@@ -1,6 +1,6 @@
 {
   "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true, "root": ".." },
-  "files": { "includes": ["**", "!src/api/schema.d.ts"] },
+  "files": { "includes": ["**", "!src/api/schema.d.ts", "!src/api/receipts-schema.d.ts"] },
   "formatter": { "indentStyle": "space", "lineWidth": 100 },
   "linter": {
     "domains": { "react": "recommended", "test": "recommended" },

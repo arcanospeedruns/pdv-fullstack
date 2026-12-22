@@ -1,4 +1,5 @@
 import createClient from "openapi-fetch";
+import type { components as ReceiptComponents, paths as ReceiptPaths } from "./receipts-schema";
 import type { components, paths } from "./schema";
 
 type Schemas = components["schemas"];
@@ -9,8 +10,9 @@ export type DailyReport = Schemas["DailyReportResponse"];
 export type PaymentMethod = Schemas["PaymentMethod"];
 export type Payment = Schemas["PaymentRequest"];
 
-/** Os códigos da API, mais um da tela: a resposta não chegou, então não se sabe se gravou. */
-export type ErrorCode = Schemas["ErrorCode"] | "NO_RESPONSE";
+/** Os códigos dos dois serviços, mais um da tela: a resposta não chegou, não se sabe se gravou. */
+export type ErrorCode =
+  Schemas["ErrorCode"] | ReceiptComponents["schemas"]["ErrorCode"] | "NO_RESPONSE";
 
 export class ApiError extends Error {
   readonly code: ErrorCode;
@@ -28,10 +30,13 @@ export class ApiError extends Error {
 
 const TIMEOUT_MS = 10_000;
 
-export const api = createClient<paths>({
-  baseUrl: new URL("/api", window.location.origin).href,
-  fetch: (request) => fetch(request, { signal: AbortSignal.timeout(TIMEOUT_MS) }),
+const options = (path: string) => ({
+  baseUrl: new URL(path, window.location.origin).href,
+  fetch: (request: Request) => fetch(request, { signal: AbortSignal.timeout(TIMEOUT_MS) }),
 });
+
+export const api = createClient<paths>(options("/api"));
+export const receiptsApi = createClient<ReceiptPaths>(options("/receipts-api"));
 
 /** Espera a chamada e devolve só os dados. Qualquer falha vira ApiError. */
 export async function unwrap<T>(
