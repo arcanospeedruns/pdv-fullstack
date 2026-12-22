@@ -18,6 +18,7 @@ it("começa no dia de hoje da loja e anda para o dia anterior", async () => {
           cash_sales_cents: count * 2_500,
           simulated_card_sales_cents: 0,
           simulated_pix_sales_cents: 0,
+          hours: count === 0 ? [] : [{ hour: 14, sales_count: 4, total_cents: 10_000 }],
           top_products: [],
         },
       };

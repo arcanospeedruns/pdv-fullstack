@@ -1,8 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
+import { Banknote, ReceiptText, ShoppingCart } from "lucide-react";
+import type { ReactNode } from "react";
 import { useSearchParams } from "react-router";
 import { dailyReportQuery } from "../api/queries";
 import { LoadError } from "../components/ErrorMessage";
 import { formatDay, formatMoney, PAYMENT_LABELS, shiftDay } from "../lib/format";
+import { HourChart } from "./HourChart";
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -68,34 +71,33 @@ export function ReportPage() {
       </header>
 
       <dl className="figures">
-        <div className="main-figure">
-          <dt>Total vendido</dt>
-          <dd>{formatMoney(data.total_cents)}</dd>
-        </div>
-        <div>
-          <dt>Vendas</dt>
-          <dd>{data.sales_count}</dd>
-        </div>
-        <div>
-          <dt>Média por venda</dt>
-          <dd>
-            {data.sales_count === 0
+        <Figure icon={<Banknote />} label="Total vendido" value={formatMoney(data.total_cents)} />
+        <Figure icon={<ShoppingCart />} label="Vendas" value={data.sales_count} />
+        <Figure
+          icon={<ReceiptText />}
+          label="Média por venda"
+          value={
+            data.sales_count === 0
               ? "–"
-              : formatMoney(Math.round(data.total_cents / data.sales_count))}
-          </dd>
-        </div>
+              : formatMoney(Math.round(data.total_cents / data.sales_count))
+          }
+        />
       </dl>
 
       {data.sales_count === 0 ? (
-        <p className="empty">Nenhuma venda neste dia.</p>
+        <p className="empty card">Nenhuma venda neste dia.</p>
       ) : (
-        <div className="report-columns">
-          <section>
+        <div className="report-grid">
+          <section className="card chart-card">
+            <h2>Vendas por hora</h2>
+            <HourChart hours={data.hours} />
+          </section>
+          <section className="card">
             <h2>Formas de pagamento</h2>
             <Bars rows={payments} />
             <p className="muted">Cartão e Pix são simulados: nada foi cobrado de verdade.</p>
           </section>
-          <section>
+          <section className="card top-products">
             <h2>Mais vendidos</h2>
             <Bars
               rows={data.top_products.map((product) => ({
@@ -107,6 +109,18 @@ export function ReportPage() {
           </section>
         </div>
       )}
+    </div>
+  );
+}
+
+function Figure(props: { icon: ReactNode; label: string; value: ReactNode }) {
+  return (
+    <div className="card">
+      <span className="figure-icon" aria-hidden="true">
+        {props.icon}
+      </span>
+      <dt>{props.label}</dt>
+      <dd>{props.value}</dd>
     </div>
   );
 }

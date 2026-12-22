@@ -28,7 +28,10 @@ def test_report_adds_up_the_day(client: TestClient) -> None:
     response = client.get("/reports/daily")
 
     assert response.status_code == 200
-    assert response.json() == {
+    report = response.json()
+    # As horas têm teste próprio: aqui dependeriam da hora em que o teste roda.
+    assert sum(hour["total_cents"] for hour in report.pop("hours")) == 5500
+    assert report == {
         "date": datetime.now(ZoneInfo("America/Sao_Paulo")).date().isoformat(),
         "sales_count": 2,
         "total_cents": 5500,
@@ -74,6 +77,25 @@ def test_day_follows_the_store_timezone(
     assert counts == {"2026-03-09": 0, "2026-03-10": 0} | {day: 1}
 
 
+def test_hours_follow_the_store_timezone(client: TestClient, engine: Engine) -> None:
+    product_id = create_product(client)
+    cash_id = open_cash(client).json()["id"]
+    for created_at, quantity in [
+        ("2026-03-10 13:59:59+00", 1),
+        ("2026-03-10 13:00:00+00", 2),
+        ("2026-03-11 01:30:00+00", 1),
+    ]:
+        sale = sell(client, cash_id, {product_id: quantity}, 650 * quantity).json()
+        move_sale(engine, sale["id"], created_at)
+
+    report = client.get("/reports/daily", params={"date": "2026-03-10"}).json()
+
+    assert report["hours"] == [
+        {"hour": 10, "sales_count": 2, "total_cents": 1950},
+        {"hour": 22, "sales_count": 1, "total_cents": 650},
+    ]
+
+
 def test_day_without_sales(client: TestClient) -> None:
     report = client.get("/reports/daily", params={"date": "2026-01-01"}).json()
 
@@ -81,6 +103,7 @@ def test_day_without_sales(client: TestClient) -> None:
     assert report["sales_count"] == 0
     assert report["total_cents"] == 0
     assert report["cash_sales_cents"] == 0
+    assert report["hours"] == []
     assert report["top_products"] == []
 
 

@@ -5,6 +5,7 @@ type Schemas = components["schemas"];
 export type Product = Schemas["ProductResponse"];
 export type CashSession = Schemas["CashSessionResponse"];
 export type Sale = Schemas["SaleResponse"];
+export type DailyReport = Schemas["DailyReportResponse"];
 export type PaymentMethod = Schemas["PaymentMethod"];
 export type Payment = Schemas["PaymentRequest"];
 

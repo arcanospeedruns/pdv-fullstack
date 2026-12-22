@@ -2,14 +2,18 @@ from datetime import date, datetime, time, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Query
-from sqlalchemy import func, select
+from sqlalchemy import extract, func, select
 from sqlalchemy.orm import Session
 
 from pdv_api.config.env import StoreTimezone
 from pdv_api.database import DatabaseEngine
 from pdv_api.errors import ErrorCode, error_responses
 from pdv_api.models import Payment, PaymentMethod, Product, Sale, SaleItem
-from pdv_api.routes.reports.schemas import DailyReportResponse, ReportProductResponse
+from pdv_api.routes.reports.schemas import (
+    DailyReportResponse,
+    ReportHourResponse,
+    ReportProductResponse,
+)
 
 router = APIRouter(prefix="/reports", tags=["reports"])
 
@@ -61,6 +65,18 @@ def get_daily_report(
                 .group_by(Payment.method)
             )
         }
+        hour = extract("hour", func.timezone(timezone.key, Sale.created_at)).label("sale_hour")
+        hours = [
+            ReportHourResponse(hour=int(sale_hour), sales_count=count, total_cents=int(total))
+            for sale_hour, count, total in session.execute(
+                select(hour, func.count(), func.sum(Sale.total_cents))
+                .where(*in_day)
+                # Pelo nome da coluna: repetir a expressão mandaria o fuso em outro parâmetro, e o
+                # Postgres não a reconheceria como a mesma.
+                .group_by("sale_hour")
+                .order_by("sale_hour")
+            )
+        ]
         product_total = func.sum(SaleItem.total_cents)
         top_products = [
             ReportProductResponse(
@@ -88,5 +104,6 @@ def get_daily_report(
         cash_sales_cents=paid.get(PaymentMethod.CASH, 0) - int(change_cents),
         simulated_card_sales_cents=paid.get(PaymentMethod.SIMULATED_CARD, 0),
         simulated_pix_sales_cents=paid.get(PaymentMethod.SIMULATED_PIX, 0),
+        hours=hours,
         top_products=top_products,
     )

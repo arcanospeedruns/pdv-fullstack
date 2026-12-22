@@ -1462,6 +1462,14 @@
             "type": "integer",
             "title": "Simulated Pix Sales Cents"
           },
+          "hours": {
+            "items": {
+              "$ref": "#/components/schemas/ReportHourResponse"
+            },
+            "type": "array",
+            "title": "Hours",
+            "description": "Só as horas que tiveram venda, em ordem."
+          },
           "top_products": {
             "items": {
               "$ref": "#/components/schemas/ReportProductResponse"
@@ -1480,6 +1488,7 @@
           "cash_sales_cents",
           "simulated_card_sales_cents",
           "simulated_pix_sales_cents",
+          "hours",
           "top_products"
         ],
         "title": "DailyReportResponse"
@@ -1706,6 +1715,31 @@
           "updated_at"
         ],
         "title": "ProductResponse"
+      },
+      "ReportHourResponse": {
+        "properties": {
+          "hour": {
+            "type": "integer",
+            "title": "Hour",
+            "description": "Hora cheia no fuso da loja: 14 vai das 14:00 às 14:59."
+          },
+          "sales_count": {
+            "type": "integer",
+            "title": "Sales Count"
+          },
+          "total_cents": {
+            "type": "integer",
+            "title": "Total Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "hour",
+          "sales_count",
+          "total_cents"
+        ],
+        "title": "ReportHourResponse"
       },
       "ReportProductResponse": {
         "properties": {

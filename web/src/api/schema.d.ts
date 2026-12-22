@@ -411,6 +411,11 @@ export interface components {
             /** Simulated Pix Sales Cents */
             simulated_pix_sales_cents: number;
             /**
+             * Hours
+             * @description Só as horas que tiveram venda, em ordem.
+             */
+            hours: components["schemas"]["ReportHourResponse"][];
+            /**
              * Top Products
              * @description Os 10 produtos que mais venderam em valor.
              */
@@ -516,6 +521,18 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+        };
+        /** ReportHourResponse */
+        ReportHourResponse: {
+            /**
+             * Hour
+             * @description Hora cheia no fuso da loja: 14 vai das 14:00 às 14:59.
+             */
+            hour: number;
+            /** Sales Count */
+            sales_count: number;
+            /** Total Cents */
+            total_cents: number;
         };
         /** ReportProductResponse */
         ReportProductResponse: {

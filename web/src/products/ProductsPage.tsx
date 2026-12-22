@@ -77,7 +77,7 @@ export function ProductsPage() {
             : "Nenhum produto com esse nome ou código."}
         </p>
       ) : (
-        <div className="table-scroll">
+        <div className="table-scroll card">
           <table>
             <thead>
               <tr>

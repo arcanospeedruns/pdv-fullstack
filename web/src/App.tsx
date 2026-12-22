@@ -1,3 +1,4 @@
+import { ChartColumn, Package, ReceiptText, ScanBarcode } from "lucide-react";
 import { NavLink, Route, Routes } from "react-router";
 import { CheckoutPage } from "./checkout/CheckoutPage";
 import { ProductsPage } from "./products/ProductsPage";
@@ -8,14 +9,17 @@ export function App() {
     <>
       <nav className="side" aria-label="Principal">
         <span className="brand">
-          <img src="/favicon.svg" alt="" width="28" height="28" />
-          PDV
+          <ReceiptText aria-hidden="true" /> PDV
         </span>
         <NavLink to="/" end>
-          Caixa
+          <ScanBarcode aria-hidden="true" /> Caixa
         </NavLink>
-        <NavLink to="/produtos">Produtos</NavLink>
-        <NavLink to="/relatorio">Relatório</NavLink>
+        <NavLink to="/produtos">
+          <Package aria-hidden="true" /> Produtos
+        </NavLink>
+        <NavLink to="/relatorio">
+          <ChartColumn aria-hidden="true" /> Relatório
+        </NavLink>
       </nav>
       <main>
         <Routes>
