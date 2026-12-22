@@ -13,16 +13,17 @@ Ponto de venda (PDV) em construção, como projeto pessoal de portfólio. A idei
 - Estoque com histórico: toda entrada ou saída tem motivo, e o saldo nunca fica negativo
 - Abertura e fechamento de caixa, com a diferença entre o dinheiro contado e o esperado
 - Vendas com vários itens e mais de uma forma de pagamento, com troco e baixa de estoque. **Cartão e Pix são simulados**: nada é cobrado
+- Recibo **simulado, sem valor fiscal**, gerado depois da venda por um segundo serviço, ligado por fila e com SQLite próprio
 - Tudo sobe com Docker Compose
-- Formato, lint, tipos, testes e contrato OpenAPI verificados por um comando em cada parte (API e tela), os mesmos que rodam no CI
+- Formato, lint, tipos, testes e contrato OpenAPI verificados por um comando em cada parte (API, recibos e tela), os mesmos que rodam no CI
 
-Próximas etapas: fila com serviço consumidor, login.
+Próxima etapa: login.
 
 ## Como rodar
 
 Você precisa do [Docker Desktop](https://docs.docker.com/get-started/get-docker/).
 
-1. Copie `.env.example` para `.env` e troque a senha:
+1. Copie `.env.example` para `.env` e troque as duas senhas:
 
    ```powershell
    Copy-Item .env.example .env
@@ -44,9 +45,13 @@ Você precisa do [Docker Desktop](https://docs.docker.com/get-started/get-docker
 
    As tabelas são criadas pelo serviço `migrate`, que roda as migrações e termina antes de a API subir.
 
-Para atualizar os contêineres sozinhos a cada mudança no código, use `docker compose up --build --watch`. Para parar, `docker compose down`. Os dados do banco continuam no volume `db-data`.
+   A fila tem um painel em <http://localhost:15672>, com o usuário e a senha dela que estão no `.env`.
 
-A senha do banco é gravada na primeira vez que ele sobe. Trocar o `.env` depois não muda a senha do volume que já existe.
+Se você já tinha um `.env` de antes da fila, acrescente `RABBITMQ_USER` e `RABBITMQ_PASSWORD`, como no `.env.example`.
+
+Para atualizar os contêineres sozinhos a cada mudança no código, use `docker compose up --build --watch`. Para parar, `docker compose down`. Os dados continuam nos volumes.
+
+As senhas do banco e da fila são gravadas na primeira vez que eles sobem. Trocar o `.env` depois não muda a senha do volume que já existe.
 
 ## Como verificar
 
@@ -56,6 +61,8 @@ Você precisa também do [uv](https://docs.astral.sh/uv/getting-started/installa
 cd api
 uv run scripts/check.py
 ```
+
+O serviço de recibos tem o mesmo comando, em `receipts/`.
 
 Para a tela, você precisa do [Node.js](https://nodejs.org) 24:
 
@@ -67,19 +74,31 @@ npm run check
 
 Para mexer na tela com atualização instantânea, deixe o Docker Compose no ar e rode `npm run dev` em `web/`.
 
-Para corrigir o formato: `uv run ruff format .` em `api/`, `npm run format` em `web/`.
+Para corrigir o formato: `uv run ruff format .` em `api/` ou `receipts/`, `npm run format` em `web/`.
 
-Para atualizar o contrato depois de mudar uma rota: `uv run scripts/openapi.py` em `api/`, e depois `npm run types` em `web/`.
+Para atualizar o contrato depois de mudar uma rota: `uv run scripts/openapi.py` em `api/` ou `receipts/`, e depois `npm run types` em `web/`.
 
 Para mudar uma tabela, altere `models.py` e gere a migração com o banco no ar e a `DATABASE_URL` apontando para ele:
 
 ```
-uv run alembic revision --autogenerate --rev-id 0004 -m "o que mudou"
+uv run alembic revision --autogenerate --rev-id 0005 -m "o que mudou"
 ```
 
 Leia o arquivo gerado antes de usar. O Alembic não percebe tudo, como uma `CheckConstraint` nova em tabela que já existe.
 
 ## Arquitetura
+
+```mermaid
+flowchart LR
+  tela[Tela] -->|venda| api[API]
+  api -->|venda + evento, na mesma transação| pg[(PostgreSQL)]
+  pg -->|eventos pendentes| pub[Publicador]
+  pub --> fila[[RabbitMQ: receipts]]
+  fila --> rec[Serviço de recibos]
+  fila -->|desistiu| dead[[receipts.dead]]
+  rec --> sqlite[(SQLite)]
+  tela -->|recibo| rec
+```
 
 ```
 api/
@@ -89,6 +108,8 @@ api/
     config/env.py   variáveis de ambiente validadas
     database.py     pool de conexões
     models.py       tabelas e constraints
+    events.py       eventos para a fila, gravados com a escrita (outbox)
+    publisher.py    outro processo: lê a outbox e publica na fila
     stock.py        muda o saldo e grava o movimento, para estoque e vendas
     idempotency.py  garante que uma escrita repetida só vale uma vez
     errors.py       códigos de erro e o status HTTP de cada um
@@ -98,6 +119,15 @@ api/
   tests/            pytest contra um Postgres de verdade
   scripts/          check e geração do openapi.json
   openapi.json      contrato da API, versionado
+receipts/
+  src/pdv_receipts/
+    consumer.py     lê a fila, e declara a fila e a dead-letter
+    receipt.py      monta o texto do recibo
+    store.py        SQLite: tabela, gravação sem repetir e consulta
+    routes.py       consulta de recibo e saúde
+  tests/            pytest contra um RabbitMQ de verdade
+contracts/          exemplo do evento, testado dos dois lados
+docs/runbooks/      o que fazer quando algo falha
 web/
   src/
     App.tsx         menu e rotas
@@ -106,8 +136,8 @@ web/
     products/       cadastro e estoque
     report/         relatório do dia
     components/     janela, campo de dinheiro e mensagem de erro
-  nginx.conf        serve a tela e repassa /api para a API
-compose.yaml        banco, migrações, API e tela
+  nginx.conf        serve a tela e repassa /api e /receipts-api
+compose.yaml        banco, migrações, fila, API, publicador, recibos e tela
 ```
 
 ## Decisões
@@ -130,6 +160,15 @@ compose.yaml        banco, migrações, API e tela
 - **Venda sobe a versão do caixa.** Se entrar uma venda depois que o operador viu o resumo, o fechamento responde `VERSION_CONFLICT` e ele confere de novo.
 - **Diferença no caixa não impede fechar.** Faltar ou sobrar dinheiro acontece. O contado e o esperado ficam gravados.
 - **Um caixa aberto por número, garantido no banco.** Um índice único que só olha os caixas abertos resolve duas aberturas simultâneas.
+- **Estoque na venda, recibo na fila.** O estoque decide se a venda pode acontecer, então baixa na hora, na mesma transação. O recibo pode atrasar sem prejuízo, então sai do caminho da venda.
+- **Outbox.** Publicar direto da rota teria dois jeitos de dar errado: a venda grava e a fila está fora do ar, ou a mensagem sai e a venda é desfeita. O evento é gravado na transação da venda, e o publicador envia depois. Com a fila parada, o caixa continua vendendo.
+- **Pelo menos uma vez, sem efeito duplicado.** O publicador só marca o evento depois da confirmação do RabbitMQ, e o serviço de recibos só confirma a mensagem depois do commit. Uma queda no meio repete a mensagem, e a chave da venda no SQLite faz a repetição não mudar nada.
+- **O evento leva a venda inteira.** O serviço de recibos não consulta a API nem o banco dela, e funciona com os dois fora do ar.
+- **Retry e dead-letter na própria fila.** Falha passageira volta com espera crescente, até 5 vezes. Mensagem inválida nem tenta de novo. As duas terminam em `receipts.dead`, sem travar as seguintes. O passo a passo está em [docs/runbooks/mensageria.md](docs/runbooks/mensageria.md).
+- **Contrato do evento testado dos dois lados.** A API compara o evento de uma venda com `contracts/sale.finished.json`, e o serviço de recibos lê o mesmo arquivo. Ele ignora campo que não conhece, para a API poder acrescentar um sem parar o outro lado.
+- **SQLite nos recibos.** Um processo só grava, e a consulta é por chave. Um segundo Postgres seria mais um servidor para cuidar, e usar o da API ligaria os dois serviços pelas tabelas.
+- **Código repetido entre os serviços.** O formato dos erros e o log por requisição existem nos dois. Um pacote comum evitaria a cópia, mas obrigaria a atualizar os dois juntos.
+- **Eventos publicados ficam na outbox.** Servem para gerar um recibo de novo. A limpeza dos antigos ainda não existe.
 - **Simulação no nome.** As formas de pagamento são `CASH`, `SIMULATED_CARD` e `SIMULATED_PIX`, então não dá para confundir uma simulação com cobrança de verdade, nem direto no banco.
 - **Produto não é apagado, é desativado.** O histórico e as vendas vão continuar apontando para ele.
 - **Tela e API na mesma origem.** O nginx serve a tela e repassa `/api` para a API. O navegador só conhece um endereço, então não precisa de CORS, e no Codespaces basta abrir uma porta.

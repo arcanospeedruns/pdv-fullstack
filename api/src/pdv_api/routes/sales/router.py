@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from pdv_api.database import DatabaseEngine
 from pdv_api.errors import AppError, ErrorCode, error_responses
+from pdv_api.events import add_sale_finished
 from pdv_api.idempotency import run_once
 from pdv_api.models import Payment, PaymentMethod, Product, Sale, SaleItem
 from pdv_api.routes.cash_sessions.router import lock_open_cash_session
@@ -32,7 +33,8 @@ SaleId = Annotated[int, Path(ge=1, le=9_007_199_254_740_991)]
     summary="Finalizar venda",
     description=(
         "Grava a venda, os itens e os pagamentos e baixa o estoque, tudo ou nada. O preço vem "
-        "do cadastro, não do cliente. Pagamentos em cartão e Pix são simulados."
+        "do cadastro, não do cliente. Pagamentos em cartão e Pix são simulados. O recibo é gerado "
+        "depois, por outro serviço."
     ),
     responses=error_responses(
         ErrorCode.CASH_SESSION_NOT_FOUND,
@@ -84,6 +86,8 @@ def create_sale(body: CreateSaleRequest, engine: DatabaseEngine) -> SaleResponse
                 sale_id=sale.id,
             )
         cash_session.version += 1
+        # Mesma transação da venda: ou os dois são gravados, ou nenhum.
+        add_sale_finished(session, sale, cash_session.register_number)
         session.flush()
         return SaleResponse.model_validate(sale)
 

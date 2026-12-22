@@ -1,6 +1,6 @@
 # PDV Full Stack
 
-API em Python 3.13 (FastAPI, SQLAlchemy síncrono, psycopg) com PostgreSQL 18, em `api/`. Tela em React + TypeScript (Vite, TanStack Query, openapi-fetch), em `web/`. O mapa do código e as decisões estão no `README.md`.
+API em Python 3.13 (FastAPI, SQLAlchemy síncrono, psycopg) com PostgreSQL 18, em `api/`. Serviço de recibos em Python, com SQLite, em `receipts/`, ligado à API por RabbitMQ. Tela em React + TypeScript (Vite, TanStack Query, openapi-fetch), em `web/`. O mapa do código e as decisões estão no `README.md`.
 
 ## Comandos
 
@@ -12,11 +12,13 @@ Rodar dentro de `api/`, com o Docker aberto:
 - `uv run pytest tests/test_health.py`: um arquivo de teste só.
 - `uv run alembic revision --autogenerate --rev-id <próximo> -m "<o que mudou>"`: migração nova. Precisa da `DATABASE_URL` e do banco na última versão. Ler o arquivo antes de usar.
 
+Rodar dentro de `receipts/`: os mesmos `scripts/check.py`, `ruff format`, `scripts/openapi.py` e `pytest`.
+
 Rodar dentro de `web/`:
 
 - `npm run check`: todas as verificações da tela. Também tem que passar antes de cada commit.
 - `npm run format`: corrige formato e lint.
-- `npm run types`: regenera `src/api/schema.d.ts` a partir do `openapi.json`. Não editar esse arquivo à mão.
+- `npm run types`: regenera `src/api/schema.d.ts` e `src/api/receipts-schema.d.ts` a partir dos `openapi.json`. Não editar esses arquivos à mão.
 - `npm run dev`: tela com atualização instantânea, usando a API do Docker Compose na porta 8000.
 
 ## Rota nova
@@ -35,6 +37,9 @@ Rodar dentro de `web/`:
 - Saldo de estoque só muda por `change_stock` (`stock.py`), com a linha do produto travada.
 - Ordem das travas: primeiro o caixa, depois os produtos por id. Outra ordem pode dar deadlock.
 - Toda venda sobe a `version` do caixa: o fechamento depende disso.
+- A API nunca publica na fila: grava o evento na outbox, na transação da escrita (`events.py`). Quem publica é o `publisher.py`.
+- Quem consome a fila aceita mensagem repetida e termina toda mensagem em ack ou reject.
+- Evento: campo novo pode entrar, tirar ou renomear não. Mudou, atualizar `contracts/`, que os testes dos dois lados usam.
 - Migração que já está na main não é editada: criar outra, só aditiva.
 - Dinheiro em centavos, inteiro. Nunca float.
 - Datas em UTC, ISO 8601.
@@ -48,6 +53,10 @@ Rodar dentro de `web/`:
 ## Armadilhas
 
 - A versão do Postgres aparece em `compose.yaml` e em `api/tests/conftest.py`. Mudar nos dois.
+- A versão do RabbitMQ aparece em `compose.yaml`, `api/tests/test_outbox.py` e `receipts/tests/conftest.py`. O retry com espera exige 4.3 ou mais nova.
+- No RabbitMQ 4.3+, `nack` com requeue não conta para o limite de entregas: usar `basic_reject`.
+- Argumento de fila que já existe não muda: apagar a fila antes (`docs/runbooks/mensageria.md`).
+- No pika, usar `pika.Connection`: a `BlockingConnection` está obsoleta. Os callbacks rodam em outra thread, e uma exceção neles só vai para o log.
 - A imagem do Postgres 18 guarda os dados em `/var/lib/postgresql`, não em `/var/lib/postgresql/data`.
 - O autogenerate do Alembic não vê `CheckConstraint` nova em tabela que já existe: escrever à mão. O `test_migrations.py` também não pega.
 - Campo novo na resposta de uma escrita precisa de valor padrão: o `run_once` relê respostas gravadas antes de o campo existir.

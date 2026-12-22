@@ -178,6 +178,26 @@ class Payment(Base):
     amount_cents: Mapped[int] = mapped_column(BigInteger)
 
 
+class OutboxEvent(Base):
+    """Eventos para a fila, gravados junto com a escrita que os causou. O publicador os envia."""
+
+    __tablename__ = "outbox_events"
+    __table_args__ = (
+        UniqueConstraint("event_id", name="uq_outbox_events_event_id"),
+        # Só os pendentes entram no índice: ele fica pequeno mesmo com anos de vendas.
+        Index("ix_outbox_events_pending", "id", postgresql_where=text("published_at IS NULL")),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
+    # Vai na mensagem: é por ele que se reconhece uma repetição.
+    event_id: Mapped[UUID]
+    type: Mapped[str] = mapped_column(String(100))
+    payload: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(server_default=func.clock_timestamp())
+    # Vazio enquanto a fila não confirmou que guardou a mensagem.
+    published_at: Mapped[datetime | None]
+
+
 class ProcessedRequest(Base):
     """Escritas já feitas, para repetir a resposta em vez de repetir a escrita."""
 

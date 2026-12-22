@@ -1,0 +1,29 @@
+{
+  "event_id": "7d3c1f0e-5b52-4d0e-9d55-0c8a4f1f2a11",
+  "type": "sale.finished",
+  "occurred_at": "2026-12-22T12:00:00Z",
+  "sale_id": 1,
+  "register_number": 1,
+  "total_cents": 2500,
+  "change_cents": 700,
+  "items": [
+    {
+      "product_id": 1,
+      "product_name": "Produto CAFE",
+      "quantity": 2,
+      "unit_price_cents": 650,
+      "total_cents": 1300
+    },
+    {
+      "product_id": 2,
+      "product_name": "Produto SUCO",
+      "quantity": 1,
+      "unit_price_cents": 1200,
+      "total_cents": 1200
+    }
+  ],
+  "payments": [
+    { "method": "SIMULATED_CARD", "amount_cents": 1200 },
+    { "method": "CASH", "amount_cents": 2000 }
+  ]
+}

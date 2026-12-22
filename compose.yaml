@@ -57,7 +57,66 @@ services:
         - action: rebuild
           path: ./api/uv.lock
 
-  # A tela, servida pelo nginx, que também repassa /api para a API.
+  # Guarda os eventos até alguém ler. Ninguém espera por ela para subir: quem usa a fila sabe
+  # esperar e ligar de novo, e a venda não depende dela.
+  rabbitmq:
+    # Os testes usam a mesma versão (api/tests/test_outbox.py e receipts/tests/conftest.py).
+    image: rabbitmq:4.4-management
+    # O RabbitMQ guarda os dados numa pasta com o nome da máquina. Sem um nome fixo, recriar o
+    # contêiner começaria do zero.
+    hostname: rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:?copie do .env.example para o .env}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?copie do .env.example para o .env}
+    ports:
+      # Painel da fila, no navegador.
+      - "127.0.0.1:15672:15672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+
+  # Lê os eventos gravados junto com as vendas e publica na fila. É a imagem da API, em outro
+  # processo.
+  publisher:
+    build: ./api
+    command: ["python", "-m", "pdv_api.publisher"]
+    # Repassa o sinal de parada. Sem isso, o Docker espera 10 segundos e mata o processo.
+    init: true
+    restart: on-failure
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672/%2F
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  # Lê a fila, gera o recibo simulado e guarda num SQLite só dele.
+  receipts:
+    build: ./receipts
+    environment:
+      RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672/%2F
+      DATABASE_PATH: /data/receipts.db
+      HOST: 0.0.0.0
+      STORE_TIMEZONE: ${STORE_TIMEZONE:-America/Sao_Paulo}
+    ports:
+      - "127.0.0.1:8001:8001"
+    volumes:
+      - receipts-data:/data
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request; urllib.request.urlopen("http://127.0.0.1:8001/health/live", timeout=2)
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+    develop:
+      watch:
+        - action: rebuild
+          path: ./receipts/src
+
+  # A tela, servida pelo nginx, que também repassa as chamadas para a API e os recibos.
   web:
     build: ./web
     ports:
@@ -72,3 +131,5 @@ services:
 
 volumes:
   db-data:
+  rabbitmq-data:
+  receipts-data:

@@ -638,6 +638,28 @@ dialog header button {
   font-weight: 700;
 }
 
+.receipt {
+  justify-self: center;
+  max-width: 100%;
+  padding: 16px;
+  overflow-x: auto;
+  border: 1px dashed var(--field-line);
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.receipt-late {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.receipt-late button {
+  flex: none;
+}
+
 /* Produtos */
 
 .filters {

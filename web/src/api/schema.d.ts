@@ -195,7 +195,7 @@ export interface paths {
         put?: never;
         /**
          * Finalizar venda
-         * @description Grava a venda, os itens e os pagamentos e baixa o estoque, tudo ou nada. O preço vem do cadastro, não do cliente. Pagamentos em cartão e Pix são simulados.
+         * @description Grava a venda, os itens e os pagamentos e baixa o estoque, tudo ou nada. O preço vem do cadastro, não do cliente. Pagamentos em cartão e Pix são simulados. O recibo é gerado depois, por outro serviço.
          */
         post: operations["createSale"];
         delete?: never;
