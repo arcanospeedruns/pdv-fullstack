@@ -4,9 +4,7 @@ from typing import Annotated
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 from pdv_api.idempotency import WriteRequest
-
-# Maior valor de uma coluna integer do Postgres.
-MAX_INTEGER = 2_147_483_647
+from pdv_api.routes.common import MAX_INTEGER
 
 ProductCode = Annotated[
     str,
@@ -102,6 +100,10 @@ class StockMovementResponse(BaseModel):
     quantity_change: int
     stock_after: int = Field(description="Saldo do produto logo depois deste movimento.")
     reason: str
+    # Com valor padrão porque o run_once relê respostas gravadas antes de o campo existir.
+    sale_id: int | None = Field(
+        default=None, description="A venda que tirou o item. Nulo se foi manual."
+    )
     created_at: datetime
 
 

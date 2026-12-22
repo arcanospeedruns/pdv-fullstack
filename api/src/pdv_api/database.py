@@ -1,9 +1,13 @@
 from typing import Annotated
 
 from fastapi import Depends, Request
+from psycopg.errors import UniqueViolation
 from sqlalchemy import Engine, create_engine
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
 
 from pdv_api.config.env import Env
+from pdv_api.errors import AppError
 
 
 def create_database_engine(env: Env) -> Engine:
@@ -23,3 +27,19 @@ def get_engine(request: Request) -> Engine:
 
 
 DatabaseEngine = Annotated[Engine, Depends(get_engine)]
+
+
+def flush_unique(session: Session, constraint_name: str, error: AppError) -> None:
+    """Grava e troca a violação de unicidade pelo erro esperado.
+
+    Consultar antes não basta: outra transação pode gravar entre a consulta e a escrita.
+    """
+    try:
+        session.flush()
+    except IntegrityError as cause:
+        if (
+            isinstance(cause.orig, UniqueViolation)
+            and cause.orig.diag.constraint_name == constraint_name
+        ):
+            raise error from cause
+        raise

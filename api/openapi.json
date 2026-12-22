@@ -536,10 +536,704 @@
           }
         }
       }
+    },
+    "/cash-sessions": {
+      "post": {
+        "tags": [
+          "cash-sessions"
+        ],
+        "summary": "Abrir caixa",
+        "description": "Abre o caixa com o fundo de troco. Cada número de caixa só tem um aberto por vez.",
+        "operationId": "openCashSession",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpenCashSessionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashSessionResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "CASH_SESSION_ALREADY_OPEN, REQUEST_ID_REUSED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "VALIDATION_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "DATABASE_UNAVAILABLE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "cash-sessions"
+        ],
+        "summary": "Listar caixas",
+        "description": "Do mais novo para o mais antigo. Use `open_only` para achar o caixa aberto.",
+        "operationId": "listCashSessions",
+        "parameters": [
+          {
+            "name": "register_number",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 999,
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Register Number"
+            }
+          },
+          {
+            "name": "open_only",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Open Only"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "description": "Itens por página.",
+              "default": 50,
+              "title": "Limit"
+            },
+            "description": "Itens por página."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 2147483647,
+              "minimum": 0,
+              "description": "Quantos itens pular.",
+              "default": 0,
+              "title": "Offset"
+            },
+            "description": "Quantos itens pular."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashSessionListResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "VALIDATION_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "DATABASE_UNAVAILABLE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/cash-sessions/{cash_session_id}": {
+      "get": {
+        "tags": [
+          "cash-sessions"
+        ],
+        "summary": "Consultar caixa",
+        "description": "Devolve o caixa com o resumo das vendas por forma de pagamento.",
+        "operationId": "getCashSession",
+        "parameters": [
+          {
+            "name": "cash_session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Cash Session Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashSessionResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "CASH_SESSION_NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "VALIDATION_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "DATABASE_UNAVAILABLE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/cash-sessions/{cash_session_id}/close": {
+      "post": {
+        "tags": [
+          "cash-sessions"
+        ],
+        "summary": "Fechar caixa",
+        "description": "Grava o dinheiro contado e a diferença para o esperado. Uma diferença não impede o fechamento. Se entrou uma venda depois da `expected_version`, responde conflito.",
+        "operationId": "closeCashSession",
+        "parameters": [
+          {
+            "name": "cash_session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Cash Session Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CloseCashSessionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashSessionResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "CASH_SESSION_NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "CASH_SESSION_CLOSED, REQUEST_ID_REUSED, VERSION_CONFLICT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "VALIDATION_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "DATABASE_UNAVAILABLE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sales": {
+      "post": {
+        "tags": [
+          "sales"
+        ],
+        "summary": "Finalizar venda",
+        "description": "Grava a venda, os itens e os pagamentos e baixa o estoque, tudo ou nada. O preço vem do cadastro, não do cliente. Pagamentos em cartão e Pix são simulados.",
+        "operationId": "createSale",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSaleRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaleResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "CASH_SESSION_NOT_FOUND, PRODUCT_NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "CASH_SESSION_CLOSED, INSUFFICIENT_STOCK, PRODUCT_INACTIVE, REQUEST_ID_REUSED, SALE_TOTAL_CHANGED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "CHANGE_EXCEEDS_CASH, PAYMENT_INSUFFICIENT, VALIDATION_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "DATABASE_UNAVAILABLE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "sales"
+        ],
+        "summary": "Listar vendas",
+        "description": "Da mais nova para a mais antiga, com itens e pagamentos.",
+        "operationId": "listSales",
+        "parameters": [
+          {
+            "name": "cash_session_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 2147483647,
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cash Session Id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "description": "Itens por página.",
+              "default": 50,
+              "title": "Limit"
+            },
+            "description": "Itens por página."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 2147483647,
+              "minimum": 0,
+              "description": "Quantos itens pular.",
+              "default": 0,
+              "title": "Offset"
+            },
+            "description": "Quantos itens pular."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaleListResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "VALIDATION_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "DATABASE_UNAVAILABLE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sales/{sale_id}": {
+      "get": {
+        "tags": [
+          "sales"
+        ],
+        "summary": "Consultar venda",
+        "description": "Devolve a venda com os nomes e preços da hora em que foi feita.",
+        "operationId": "getSale",
+        "parameters": [
+          {
+            "name": "sale_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "title": "Sale Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaleResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "SALE_NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "VALIDATION_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "DATABASE_UNAVAILABLE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "CashSessionListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CashSessionResponse"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "CashSessionListResponse"
+      },
+      "CashSessionResponse": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "register_number": {
+            "type": "integer",
+            "title": "Register Number"
+          },
+          "opening_cents": {
+            "type": "integer",
+            "title": "Opening Cents"
+          },
+          "sales_count": {
+            "type": "integer",
+            "title": "Sales Count"
+          },
+          "cash_sales_cents": {
+            "type": "integer",
+            "title": "Cash Sales Cents",
+            "description": "Vendas em dinheiro, já sem o troco."
+          },
+          "simulated_card_sales_cents": {
+            "type": "integer",
+            "title": "Simulated Card Sales Cents"
+          },
+          "simulated_pix_sales_cents": {
+            "type": "integer",
+            "title": "Simulated Pix Sales Cents"
+          },
+          "expected_cents": {
+            "type": "integer",
+            "title": "Expected Cents",
+            "description": "Dinheiro que deveria haver na gaveta: fundo de troco + vendas em dinheiro."
+          },
+          "counted_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Counted Cents",
+            "description": "Nulo enquanto o caixa está aberto."
+          },
+          "difference_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Difference Cents",
+            "description": "Contado menos esperado: negativo falta, positivo sobra."
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version",
+            "description": "Muda a cada venda e no fechamento."
+          },
+          "opened_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Opened At"
+          },
+          "closed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed At",
+            "description": "Nulo enquanto o caixa está aberto."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "register_number",
+          "opening_cents",
+          "sales_count",
+          "cash_sales_cents",
+          "simulated_card_sales_cents",
+          "simulated_pix_sales_cents",
+          "expected_cents",
+          "counted_cents",
+          "difference_cents",
+          "version",
+          "opened_at",
+          "closed_at"
+        ],
+        "title": "CashSessionResponse"
+      },
+      "CloseCashSessionRequest": {
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Request Id"
+          },
+          "expected_version": {
+            "type": "integer",
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Expected Version",
+            "description": "A `version` que o cliente leu."
+          },
+          "counted_cents": {
+            "type": "integer",
+            "maximum": 99999999999.0,
+            "minimum": 0.0,
+            "title": "Counted Cents",
+            "description": "Dinheiro contado na gaveta, em centavos.",
+            "examples": [
+              10000
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "request_id",
+          "expected_version",
+          "counted_cents"
+        ],
+        "title": "CloseCashSessionRequest"
+      },
       "CreateProductRequest": {
         "properties": {
           "request_id": {
@@ -587,6 +1281,59 @@
         ],
         "title": "CreateProductRequest"
       },
+      "CreateSaleRequest": {
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Request Id"
+          },
+          "cash_session_id": {
+            "type": "integer",
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Cash Session Id"
+          },
+          "expected_total_cents": {
+            "type": "integer",
+            "maximum": 99999999999.0,
+            "minimum": 1.0,
+            "title": "Expected Total Cents",
+            "description": "O total que o cliente viu. Se um preço mudou, a venda é recusada.",
+            "examples": [
+              1300
+            ]
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SaleItemRequest"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Items"
+          },
+          "payments": {
+            "items": {
+              "$ref": "#/components/schemas/PaymentRequest"
+            },
+            "type": "array",
+            "maxItems": 10,
+            "minItems": 1,
+            "title": "Payments"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "request_id",
+          "cash_session_id",
+          "expected_total_cents",
+          "items",
+          "payments"
+        ],
+        "title": "CreateSaleRequest"
+      },
       "CreateStockMovementRequest": {
         "properties": {
           "request_id": {
@@ -628,12 +1375,20 @@
       "ErrorCode": {
         "type": "string",
         "enum": [
+          "CASH_SESSION_ALREADY_OPEN",
+          "CASH_SESSION_CLOSED",
+          "CASH_SESSION_NOT_FOUND",
+          "CHANGE_EXCEEDS_CASH",
           "DATABASE_UNAVAILABLE",
           "INSUFFICIENT_STOCK",
           "INTERNAL_ERROR",
+          "PAYMENT_INSUFFICIENT",
           "PRODUCT_CODE_TAKEN",
+          "PRODUCT_INACTIVE",
           "PRODUCT_NOT_FOUND",
           "REQUEST_ID_REUSED",
+          "SALE_NOT_FOUND",
+          "SALE_TOTAL_CHANGED",
           "VALIDATION_ERROR",
           "VERSION_CONFLICT"
         ],
@@ -670,6 +1425,96 @@
         "additionalProperties": false,
         "type": "object",
         "title": "HealthResponse"
+      },
+      "OpenCashSessionRequest": {
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Request Id"
+          },
+          "register_number": {
+            "type": "integer",
+            "maximum": 999.0,
+            "minimum": 1.0,
+            "title": "Register Number",
+            "description": "Número do caixa na loja.",
+            "examples": [
+              1
+            ]
+          },
+          "opening_cents": {
+            "type": "integer",
+            "maximum": 99999999999.0,
+            "minimum": 0.0,
+            "title": "Opening Cents",
+            "description": "Fundo de troco, em centavos.",
+            "examples": [
+              10000
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "request_id",
+          "register_number",
+          "opening_cents"
+        ],
+        "title": "OpenCashSessionRequest"
+      },
+      "PaymentMethod": {
+        "type": "string",
+        "enum": [
+          "CASH",
+          "SIMULATED_CARD",
+          "SIMULATED_PIX"
+        ],
+        "title": "PaymentMethod",
+        "description": "O nome já diz o que é simulação: nenhum cartão ou Pix de verdade é cobrado."
+      },
+      "PaymentRequest": {
+        "properties": {
+          "method": {
+            "$ref": "#/components/schemas/PaymentMethod",
+            "description": "Cartão e Pix são simulados: nada é cobrado."
+          },
+          "amount_cents": {
+            "type": "integer",
+            "maximum": 99999999999.0,
+            "minimum": 1.0,
+            "title": "Amount Cents",
+            "description": "O que o cliente entregou. Em dinheiro pode passar do total, e vira troco.",
+            "examples": [
+              1300
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "method",
+          "amount_cents"
+        ],
+        "title": "PaymentRequest"
+      },
+      "PaymentResponse": {
+        "properties": {
+          "method": {
+            "$ref": "#/components/schemas/PaymentMethod"
+          },
+          "amount_cents": {
+            "type": "integer",
+            "title": "Amount Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "method",
+          "amount_cents"
+        ],
+        "title": "PaymentResponse"
       },
       "ProductListResponse": {
         "properties": {
@@ -750,6 +1595,142 @@
         ],
         "title": "ProductResponse"
       },
+      "SaleItemRequest": {
+        "properties": {
+          "product_id": {
+            "type": "integer",
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Product Id"
+          },
+          "quantity": {
+            "type": "integer",
+            "maximum": 1000.0,
+            "minimum": 1.0,
+            "title": "Quantity",
+            "examples": [
+              2
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "product_id",
+          "quantity"
+        ],
+        "title": "SaleItemRequest"
+      },
+      "SaleItemResponse": {
+        "properties": {
+          "product_id": {
+            "type": "integer",
+            "title": "Product Id"
+          },
+          "product_name": {
+            "type": "string",
+            "title": "Product Name",
+            "description": "Nome na hora da venda."
+          },
+          "unit_price_cents": {
+            "type": "integer",
+            "title": "Unit Price Cents",
+            "description": "Preço na hora da venda."
+          },
+          "quantity": {
+            "type": "integer",
+            "title": "Quantity"
+          },
+          "total_cents": {
+            "type": "integer",
+            "title": "Total Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "product_id",
+          "product_name",
+          "unit_price_cents",
+          "quantity",
+          "total_cents"
+        ],
+        "title": "SaleItemResponse"
+      },
+      "SaleListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SaleResponse"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "SaleListResponse"
+      },
+      "SaleResponse": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "cash_session_id": {
+            "type": "integer",
+            "title": "Cash Session Id"
+          },
+          "total_cents": {
+            "type": "integer",
+            "title": "Total Cents"
+          },
+          "change_cents": {
+            "type": "integer",
+            "title": "Change Cents",
+            "description": "Troco."
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SaleItemResponse"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "payments": {
+            "items": {
+              "$ref": "#/components/schemas/PaymentResponse"
+            },
+            "type": "array",
+            "title": "Payments"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "cash_session_id",
+          "total_cents",
+          "change_cents",
+          "items",
+          "payments",
+          "created_at"
+        ],
+        "title": "SaleResponse"
+      },
       "StockMovementListResponse": {
         "properties": {
           "items": {
@@ -794,6 +1775,18 @@
           "reason": {
             "type": "string",
             "title": "Reason"
+          },
+          "sale_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sale Id",
+            "description": "A venda que tirou o item. Nulo se foi manual."
           },
           "created_at": {
             "type": "string",
