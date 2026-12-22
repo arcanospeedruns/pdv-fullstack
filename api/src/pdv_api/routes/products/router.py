@@ -1,17 +1,15 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Path, Query
-from psycopg.errors import UniqueViolation
 from sqlalchemy import ColumnElement, func, or_, select
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from pdv_api.database import DatabaseEngine
+from pdv_api.database import DatabaseEngine, flush_unique
 from pdv_api.errors import AppError, ErrorCode, error_responses
 from pdv_api.idempotency import run_once
 from pdv_api.models import PRODUCT_CODE_CONSTRAINT, Product, StockMovement
+from pdv_api.routes.common import MAX_INTEGER, Limit, Offset
 from pdv_api.routes.products.schemas import (
-    MAX_INTEGER,
     CreateProductRequest,
     CreateStockMovementRequest,
     ProductListResponse,
@@ -20,12 +18,11 @@ from pdv_api.routes.products.schemas import (
     StockMovementResponse,
     UpdateProductRequest,
 )
+from pdv_api.stock import change_stock
 
 router = APIRouter(prefix="/products", tags=["products"])
 
 ProductId = Annotated[int, Path(ge=1, le=MAX_INTEGER)]
-Limit = Annotated[int, Query(ge=1, le=100, description="Itens por página.")]
-Offset = Annotated[int, Query(ge=0, le=MAX_INTEGER, description="Quantos itens pular.")]
 
 
 @router.post(
@@ -162,20 +159,7 @@ def create_stock_movement(
     def write(session: Session) -> StockMovementResponse:
         # Com a linha travada, ninguém muda o saldo entre a conferência e a gravação.
         product = _find_product(session, product_id, lock=True)
-        stock_after = product.stock_quantity + body.quantity_change
-        if stock_after < 0:
-            raise AppError(
-                ErrorCode.INSUFFICIENT_STOCK,
-                f"Estoque insuficiente: há {product.stock_quantity} em estoque.",
-            )
-        product.stock_quantity = stock_after
-        movement = StockMovement(
-            product_id=product.id,
-            quantity_change=body.quantity_change,
-            stock_after=stock_after,
-            reason=body.reason,
-        )
-        session.add(movement)
+        movement = change_stock(session, product, body.quantity_change, body.reason)
         session.flush()
         return StockMovementResponse.model_validate(movement)
 
@@ -218,16 +202,8 @@ def _find_product(session: Session, product_id: int, *, lock: bool = False) -> P
 
 
 def _flush_product(session: Session) -> None:
-    """Grava e traduz código repetido. Consultar antes não basta: outro cadastro pode entrar."""
-    try:
-        session.flush()
-    except IntegrityError as error:
-        cause = error.orig
-        if (
-            isinstance(cause, UniqueViolation)
-            and cause.diag.constraint_name == PRODUCT_CODE_CONSTRAINT
-        ):
-            raise AppError(
-                ErrorCode.PRODUCT_CODE_TAKEN, "Já existe um produto com este código."
-            ) from error
-        raise
+    flush_unique(
+        session,
+        PRODUCT_CODE_CONSTRAINT,
+        AppError(ErrorCode.PRODUCT_CODE_TAKEN, "Já existe um produto com este código."),
+    )

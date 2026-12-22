@@ -25,7 +25,9 @@ Rodar dentro de `api/`, com o Docker aberto:
 
 - Escrita recebe `request_id` (corpo herda de `WriteRequest`) e passa por `run_once`.
 - Quem altera um cadastro manda `expected_version`.
-- Saldo de estoque só muda com a linha do produto travada e junto com um `StockMovement`.
+- Saldo de estoque só muda por `change_stock` (`stock.py`), com a linha do produto travada.
+- Ordem das travas: primeiro o caixa, depois os produtos por id. Outra ordem pode dar deadlock.
+- Toda venda sobe a `version` do caixa: o fechamento depende disso.
 - Migração que já está na main não é editada: criar outra, só aditiva.
 - Dinheiro em centavos, inteiro. Nunca float.
 - Datas em UTC, ISO 8601.
@@ -39,4 +41,5 @@ Rodar dentro de `api/`, com o Docker aberto:
 - A versão do Postgres aparece em `compose.yaml` e em `api/tests/conftest.py`. Mudar nos dois.
 - A imagem do Postgres 18 guarda os dados em `/var/lib/postgresql`, não em `/var/lib/postgresql/data`.
 - O autogenerate do Alembic não vê `CheckConstraint` nova em tabela que já existe: escrever à mão. O `test_migrations.py` também não pega.
+- Campo novo na resposta de uma escrita precisa de valor padrão: o `run_once` relê respostas gravadas antes de o campo existir.
 - O commit da transação fica dentro da rota (`run_once`), não numa dependência com `yield`, que por padrão só termina depois de a resposta sair.

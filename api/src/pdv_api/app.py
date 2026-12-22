@@ -7,8 +7,10 @@ from pdv_api.config.env import Env
 from pdv_api.database import create_database_engine
 from pdv_api.errors import register_error_handlers
 from pdv_api.request_log import register_request_log
+from pdv_api.routes.cash_sessions.router import router as cash_sessions_router
 from pdv_api.routes.health.router import router as health_router
 from pdv_api.routes.products.router import router as products_router
+from pdv_api.routes.sales.router import router as sales_router
 
 
 def create_app(env: Env) -> FastAPI:
@@ -27,4 +29,6 @@ def create_app(env: Env) -> FastAPI:
     register_request_log(app)
     app.include_router(health_router)
     app.include_router(products_router)
+    app.include_router(cash_sessions_router)
+    app.include_router(sales_router)
     return app

@@ -123,3 +123,17 @@ def test_simultaneous_repeats_move_stock_once(client: TestClient, product_id: in
     assert {response.status_code for response in responses} == {201}
     assert len({response.json()["id"] for response in responses}) == 1
     assert stock_of(client, product_id) == 5
+
+
+def test_repeat_of_request_saved_before_sale_id_existed(
+    client: TestClient, product_id: int, engine: Engine
+) -> None:
+    request_id = str(uuid4())
+    first = move(client, product_id, 5, request_id=request_id)
+    with engine.begin() as connection:
+        connection.execute(text("UPDATE processed_requests SET response = response - 'sale_id'"))
+
+    repeated = move(client, product_id, 5, request_id=request_id)
+
+    assert repeated.status_code == 201
+    assert repeated.json() == first.json()

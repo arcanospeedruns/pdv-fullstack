@@ -1,4 +1,5 @@
 from datetime import datetime
+from enum import StrEnum
 from typing import Any, ClassVar
 from uuid import UUID
 
@@ -14,11 +15,21 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 PRODUCT_CODE_CONSTRAINT = "uq_products_code"
+OPEN_CASH_SESSION_INDEX = "uq_cash_sessions_open_register"
+
+
+class PaymentMethod(StrEnum):
+    """O nome já diz o que é simulação: nenhum cartão ou Pix de verdade é cobrado."""
+
+    CASH = "CASH"
+    SIMULATED_CARD = "SIMULATED_CARD"
+    SIMULATED_PIX = "SIMULATED_PIX"
 
 
 class Base(DeclarativeBase):
@@ -69,7 +80,101 @@ class StockMovement(Base):
     quantity_change: Mapped[int]
     stock_after: Mapped[int] = mapped_column(BigInteger)
     reason: Mapped[str] = mapped_column(String(200))
+    # Preenchido quando a saída foi uma venda.
+    sale_id: Mapped[int | None] = mapped_column(ForeignKey("sales.id"))
     created_at: Mapped[datetime] = mapped_column(server_default=func.clock_timestamp())
+
+
+class CashSession(Base):
+    """O caixa entre a abertura e o fechamento, com o dinheiro da gaveta."""
+
+    __tablename__ = "cash_sessions"
+    __table_args__ = (
+        CheckConstraint("register_number > 0", name="register_positive"),
+        CheckConstraint("opening_cents >= 0", name="opening_not_negative"),
+        CheckConstraint("counted_cents >= 0", name="counted_not_negative"),
+        # Ou está aberto e sem nada do fechamento, ou fechado e com tudo.
+        CheckConstraint(
+            "num_nulls(closed_at, expected_cents, counted_cents) IN (0, 3)", name="closed_complete"
+        ),
+        # Único só entre os abertos: o mesmo caixa abre de novo depois de fechar.
+        Index(
+            OPEN_CASH_SESSION_INDEX,
+            "register_number",
+            unique=True,
+            postgresql_where=text("closed_at IS NULL"),
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Identity(always=True), primary_key=True)
+    register_number: Mapped[int]
+    opening_cents: Mapped[int] = mapped_column(BigInteger)
+    # O que deveria haver na gaveta e o que foi contado. Só no fechamento.
+    expected_cents: Mapped[int | None] = mapped_column(BigInteger)
+    counted_cents: Mapped[int | None] = mapped_column(BigInteger)
+    # Sobe também a cada venda: fechar com um resumo antigo dá conflito.
+    version: Mapped[int] = mapped_column(server_default="1")
+    opened_at: Mapped[datetime] = mapped_column(server_default=func.clock_timestamp())
+    closed_at: Mapped[datetime | None]
+
+
+class Sale(Base):
+    """Venda finalizada. Não é alterada depois de gravada."""
+
+    __tablename__ = "sales"
+    __table_args__ = (
+        CheckConstraint("total_cents > 0", name="total_positive"),
+        CheckConstraint("change_cents >= 0", name="change_not_negative"),
+        Index("ix_sales_cash_session_id_id", "cash_session_id", "id"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
+    cash_session_id: Mapped[int] = mapped_column(ForeignKey("cash_sessions.id"))
+    total_cents: Mapped[int] = mapped_column(BigInteger)
+    # Troco. Soma dos pagamentos = total + troco.
+    change_cents: Mapped[int] = mapped_column(BigInteger)
+    created_at: Mapped[datetime] = mapped_column(server_default=func.clock_timestamp())
+
+    items: Mapped[list["SaleItem"]] = relationship(order_by="SaleItem.id")
+    payments: Mapped[list["Payment"]] = relationship(order_by="Payment.id")
+
+
+class SaleItem(Base):
+    __tablename__ = "sale_items"
+    __table_args__ = (
+        UniqueConstraint("sale_id", "product_id", name="uq_sale_items_sale_id_product_id"),
+        CheckConstraint("quantity > 0", name="quantity_positive"),
+        CheckConstraint("unit_price_cents > 0", name="unit_price_positive"),
+        CheckConstraint(
+            "total_cents = unit_price_cents::bigint * quantity", name="total_matches_quantity"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
+    sale_id: Mapped[int] = mapped_column(ForeignKey("sales.id"))
+    product_id: Mapped[int] = mapped_column(ForeignKey("products.id"))
+    # Cópia do cadastro na hora da venda: mudar o produto depois não muda a venda.
+    product_name: Mapped[str] = mapped_column(String(120))
+    unit_price_cents: Mapped[int]
+    quantity: Mapped[int]
+    total_cents: Mapped[int] = mapped_column(BigInteger)
+
+
+class Payment(Base):
+    __tablename__ = "payments"
+    __table_args__ = (
+        CheckConstraint(
+            "method IN ('CASH', 'SIMULATED_CARD', 'SIMULATED_PIX')", name="method_known"
+        ),
+        CheckConstraint("amount_cents > 0", name="amount_positive"),
+        Index("ix_payments_sale_id", "sale_id"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
+    sale_id: Mapped[int] = mapped_column(ForeignKey("sales.id"))
+    method: Mapped[str] = mapped_column(String(20))
+    # O que o cliente entregou. No dinheiro, pode incluir o troco.
+    amount_cents: Mapped[int] = mapped_column(BigInteger)
 
 
 class ProcessedRequest(Base):

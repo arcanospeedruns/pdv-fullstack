@@ -7,10 +7,12 @@ Ponto de venda (PDV) em construção, como projeto pessoal de portfólio. A idei
 - API em FastAPI ligada a um PostgreSQL, com verificação de saúde e log por requisição
 - Cadastro e busca de produtos, com preço em centavos
 - Estoque com histórico: toda entrada ou saída tem motivo, e o saldo nunca fica negativo
+- Abertura e fechamento de caixa, com a diferença entre o dinheiro contado e o esperado
+- Vendas com vários itens e mais de uma forma de pagamento, com troco e baixa de estoque. **Cartão e Pix são simulados**: nada é cobrado
 - Tudo sobe com Docker Compose
 - Formato, lint, tipos, testes, contrato OpenAPI e build da imagem verificados por um comando só, o mesmo que roda no CI
 
-Próximas etapas: caixa e vendas, front em React + TypeScript, fila com serviço consumidor.
+Próximas etapas: front em React + TypeScript, fila com serviço consumidor.
 
 ## Como rodar
 
@@ -54,7 +56,7 @@ Para atualizar o contrato depois de mudar uma rota: `uv run scripts/openapi.py`
 Para mudar uma tabela, altere `models.py` e gere a migração com o banco no ar e a `DATABASE_URL` apontando para ele:
 
 ```
-uv run alembic revision --autogenerate --rev-id 0002 -m "o que mudou"
+uv run alembic revision --autogenerate --rev-id 0003 -m "o que mudou"
 ```
 
 Leia o arquivo gerado antes de usar. O Alembic não percebe tudo, como uma `CheckConstraint` nova em tabela que já existe.
@@ -69,6 +71,7 @@ api/
     config/env.py   variáveis de ambiente validadas
     database.py     pool de conexões
     models.py       tabelas e constraints
+    stock.py        muda o saldo e grava o movimento, para estoque e vendas
     idempotency.py  garante que uma escrita repetida só vale uma vez
     errors.py       códigos de erro e o status HTTP de cada um
     request_log.py  id e log de cada requisição
@@ -93,6 +96,14 @@ compose.yaml        banco, migrações e API
 - **Trava na linha do produto.** Movimentar o estoque usa `SELECT ... FOR UPDATE`. Dois caixas vendendo a última unidade entram em fila, e o segundo recebe `INSUFFICIENT_STOCK`. A constraint `stock_quantity >= 0` segura o caso de alguém mexer no banco por fora da API.
 - **`request_id` em toda escrita.** Se a rede cair depois de gravar, o cliente repete com o mesmo `request_id` e recebe a resposta original, sem gravar de novo. Ele fica na mesma transação da escrita, então um não existe sem o outro. A limpeza dos antigos ainda não existe.
 - **`expected_version` no cadastro, não no estoque.** Alterar um produto substitui os dados, e duas telas abertas poderiam se sobrescrever. Um movimento de estoque soma ou subtrai, então a ordem não importa e ele não mexe na versão.
+- **Venda gravada de uma vez.** O carrinho fica na tela. A API recebe itens e pagamentos juntos e grava venda, estoque e caixa numa transação só: se um item não tem estoque, nada é gravado.
+- **O preço vem do banco.** O cliente manda só produto e quantidade, mais o total que mostrou na tela. Se um preço mudou nesse meio tempo, a venda é recusada com `SALE_TOTAL_CHANGED` em vez de cobrar um valor que ninguém viu.
+- **Nome e preço copiados no item.** Mudar o cadastro depois não muda uma venda antiga.
+- **Travas sempre na mesma ordem.** A venda trava o caixa e depois os produtos, por id. Sem ordem fixa, duas vendas com os mesmos produtos poderiam ficar uma esperando a outra para sempre.
+- **Venda sobe a versão do caixa.** Se entrar uma venda depois que o operador viu o resumo, o fechamento responde `VERSION_CONFLICT` e ele confere de novo.
+- **Diferença no caixa não impede fechar.** Faltar ou sobrar dinheiro acontece. O contado e o esperado ficam gravados.
+- **Um caixa aberto por número, garantido no banco.** Um índice único que só olha os caixas abertos resolve duas aberturas simultâneas.
+- **Simulação no nome.** As formas de pagamento são `CASH`, `SIMULATED_CARD` e `SIMULATED_PIX`, então não dá para confundir uma simulação com cobrança de verdade, nem direto no banco.
 - **Produto não é apagado, é desativado.** O histórico e as vendas vão continuar apontando para ele.
 - **Estoque em unidades inteiras.** Produto vendido por peso fica fora por enquanto.
 
