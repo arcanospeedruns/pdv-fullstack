@@ -27,12 +27,17 @@ Rodar dentro de `web/`:
 2. Criar `routes/<recurso>/router.py`. Toda rota tem `operation_id`, `tags`, `summary`, `description` e os erros em `responses`, com `error_responses(...)`.
 3. Registrar o router em `app.py`.
 4. Erro novo: código em `ErrorCode` e status em `ERROR_STATUS`, no `errors.py`.
-5. Testar também os erros esperados, contra o Postgres dos testes.
-6. Regenerar o `openapi.json` e, em `web/`, os tipos.
+5. Definir quem usa: `logged_in` ou `manager` no `app.py`, ou `Depends(require_manager)` na rota. Pôr o `operation_id` na lista certa do `test_auth.py`.
+6. Testar também os erros esperados, contra o Postgres dos testes.
+7. Regenerar o `openapi.json` e, em `web/`, os tipos.
 
 ## Regras
 
-- Escrita recebe `request_id` (corpo herda de `WriteRequest`) e passa por `run_once`.
+- Rota nova exige login. As exceções são saúde e `/auth`.
+- Escrita que mexe em caixa, venda ou estoque grava quem fez (`user.id`).
+- Senha entra como `SecretStr`: sem isso, o `run_once` gravaria um hash fraco dela.
+- Rota que não é GET nunca aceita outra origem (`cross_origin.py`), e GET nunca grava.
+- Escrita recebe `request_id` (corpo herda de `WriteRequest`) e passa por `run_once`. O login e o logout são a exceção.
 - Quem altera um cadastro manda `expected_version`.
 - Saldo de estoque só muda por `change_stock` (`stock.py`), com a linha do produto travada.
 - Ordem das travas: primeiro o caixa, depois os produtos por id. Outra ordem pode dar deadlock.
@@ -62,5 +67,9 @@ Rodar dentro de `web/`:
 - Campo novo na resposta de uma escrita precisa de valor padrão: o `run_once` relê respostas gravadas antes de o campo existir.
 - O commit da transação fica dentro da rota (`run_once`), não numa dependência com `yield`, que por padrão só termina depois de a resposta sair.
 - O `showModal` põe o foco no primeiro botão da janela. Para focar outro elemento, usar `data-autofocus`: o `autoFocus` do React roda com o `<dialog>` ainda escondido.
+- O nginx tem que repassar o `Host` original (`$http_host`): a API o compara com o `Origin`.
+- Um `proxy_set_header` dentro de um `location` apaga os herdados do `server`. O `add_header` também.
+- O cookie é `Secure`: nos testes, o `TestClient` precisa de `base_url` em https.
+- Trava em `users` usa `key_share=True`: sem isso, seguraria as vendas, que apontam para o usuário.
 - O nginx só aceita recursos do próprio endereço (Content-Security-Policy). Fonte ou script de fora não carrega.
 - O TypeScript fica na 5.9: o `openapi-typescript` ainda não aceita versões mais novas.

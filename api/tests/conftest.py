@@ -2,8 +2,10 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+from actions import create_first_manager, create_user, login
 from alembic import command
 from alembic.config import Config
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pydantic import PostgresDsn
 from sqlalchemy import Engine, create_engine, text
@@ -14,6 +16,7 @@ from pdv_api.config.env import Env
 from pdv_api.models import Base
 
 API_DIR = Path(__file__).parent.parent
+BASE_URL = "https://testserver"
 
 
 @pytest.fixture(scope="session")
@@ -40,8 +43,32 @@ def engine(database_url: PostgresDsn) -> Iterator[Engine]:
 
 
 @pytest.fixture
-def client(database_url: PostgresDsn, engine: Engine) -> Iterator[TestClient]:
-    with TestClient(create_app(Env(database_url=database_url))) as test_client:
+def app(database_url: PostgresDsn, engine: Engine) -> FastAPI:
+    return create_app(Env(database_url=database_url))
+
+
+@pytest.fixture
+def anonymous(app: FastAPI) -> Iterator[TestClient]:
+    """Sem login. Em https porque o cookie é Secure e não voltaria num endereço http."""
+    with TestClient(app, base_url=BASE_URL) as test_client:
+        yield test_client
+
+
+@pytest.fixture
+def client(app: FastAPI) -> Iterator[TestClient]:
+    """Logado como gerente, que pode tudo."""
+    with TestClient(app, base_url=BASE_URL) as test_client:
+        create_first_manager(test_client)
+        login(test_client, "gerente")
+        yield test_client
+
+
+@pytest.fixture
+def cashier(app: FastAPI, client: TestClient) -> Iterator[TestClient]:
+    """Logado como operador de caixa, na mesma API do `client`."""
+    create_user(client, "ana")
+    with TestClient(app, base_url=BASE_URL) as test_client:
+        login(test_client, "ana")
         yield test_client
 
 
@@ -49,5 +76,5 @@ def client(database_url: PostgresDsn, engine: Engine) -> Iterator[TestClient]:
 def client_without_database() -> Iterator[TestClient]:
     # Porta 1: nada escuta nela, então a conexão é recusada como se o banco tivesse caído.
     env = Env(database_url=PostgresDsn("postgresql+psycopg://pdv:pdv@127.0.0.1:1/pdv"))
-    with TestClient(create_app(env)) as test_client:
+    with TestClient(create_app(env), base_url=BASE_URL) as test_client:
         yield test_client

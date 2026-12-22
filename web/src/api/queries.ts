@@ -1,11 +1,25 @@
-import { keepPreviousData, QueryClient, queryOptions } from "@tanstack/react-query";
-import { ApiError, api, receiptsApi, unwrap } from "./client";
+import {
+  keepPreviousData,
+  MutationCache,
+  QueryCache,
+  QueryClient,
+  queryOptions,
+} from "@tanstack/react-query";
+import { ApiError, api, receiptsApi, type User, unwrap } from "./client";
 
 const retryUncertain = (failures: number, error: Error) =>
   failures < 2 && error instanceof ApiError && error.isUncertain;
 
 export function createQueryClient(): QueryClient {
-  return new QueryClient({
+  // Vale para qualquer chamada: a sessão pode acabar, ou o perfil mudar, no meio do uso.
+  const onError = (error: Error) => {
+    if (!(error instanceof ApiError)) return;
+    if (error.code === "NOT_AUTHENTICATED") client.setQueryData(currentUserQuery.queryKey, null);
+    if (error.code === "PERMISSION_DENIED") client.invalidateQueries(currentUserQuery);
+  };
+  const client = new QueryClient({
+    queryCache: new QueryCache({ onError }),
+    mutationCache: new MutationCache({ onError }),
     defaultOptions: {
       queries: { retry: retryUncertain, networkMode: "always" },
       // Escrita também repete sozinha, porque leva sempre o mesmo request_id.
@@ -13,7 +27,37 @@ export function createQueryClient(): QueryClient {
       mutations: { retry: retryUncertain, networkMode: "always" },
     },
   });
+  return client;
 }
+
+/** Quem está logado, ou null. O cookie é HttpOnly: a tela não o vê, então pergunta à API. */
+export const currentUserQuery = queryOptions({
+  queryKey: ["current-user"],
+  queryFn: async (): Promise<User | null> => {
+    try {
+      return await unwrap(api.GET("/auth/me"));
+    } catch (error) {
+      if (error instanceof ApiError && error.code === "NOT_AUTHENTICATED") return null;
+      throw error;
+    }
+  },
+});
+
+/** Troca quem está logado e esquece os dados que a outra pessoa carregou. */
+export function changeCurrentUser(client: QueryClient, user: User | null) {
+  client.removeQueries({ predicate: (query) => query.queryKey[0] !== "current-user" });
+  client.setQueryData(currentUserQuery.queryKey, user);
+}
+
+export const setupQuery = queryOptions({
+  queryKey: ["setup"],
+  queryFn: () => unwrap(api.GET("/auth/setup")),
+});
+
+export const usersQuery = queryOptions({
+  queryKey: ["users"],
+  queryFn: () => unwrap(api.GET("/users", { params: { query: { limit: 100 } } })),
+});
 
 export const productsQuery = (query: {
   search: string;

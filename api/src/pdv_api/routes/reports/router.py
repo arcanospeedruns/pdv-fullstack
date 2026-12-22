@@ -28,7 +28,9 @@ TOP_PRODUCTS = 10
         "Soma as vendas de um dia, de todos os caixas. O dia começa e termina à meia-noite no "
         "fuso da loja. Sem `date`, usa o dia de hoje."
     ),
-    responses=error_responses(ErrorCode.VALIDATION_ERROR, ErrorCode.DATABASE_UNAVAILABLE),
+    responses=error_responses(
+        ErrorCode.PERMISSION_DENIED, ErrorCode.VALIDATION_ERROR, ErrorCode.DATABASE_UNAVAILABLE
+    ),
 )
 def get_daily_report(
     engine: DatabaseEngine,

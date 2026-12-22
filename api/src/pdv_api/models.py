@@ -22,6 +22,12 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 PRODUCT_CODE_CONSTRAINT = "uq_products_code"
 OPEN_CASH_SESSION_INDEX = "uq_cash_sessions_open_register"
+USERNAME_CONSTRAINT = "uq_users_username"
+
+
+class UserRole(StrEnum):
+    CASHIER = "CASHIER"
+    MANAGER = "MANAGER"
 
 
 class PaymentMethod(StrEnum):
@@ -42,6 +48,50 @@ class Base(DeclarativeBase):
         }
     )
     type_annotation_map: ClassVar = {datetime: DateTime(timezone=True)}
+
+
+class User(Base):
+    """Quem usa o PDV. Não é apagado, é desativado: vendas e movimentos apontam para ele."""
+
+    __tablename__ = "users"
+    __table_args__ = (
+        UniqueConstraint("username", name=USERNAME_CONSTRAINT),
+        CheckConstraint("username = lower(username)", name="username_lowercase"),
+        CheckConstraint("role IN ('CASHIER', 'MANAGER')", name="role_known"),
+    )
+
+    id: Mapped[int] = mapped_column(Identity(always=True), primary_key=True)
+    username: Mapped[str] = mapped_column(String(32))
+    name: Mapped[str] = mapped_column(String(80))
+    role: Mapped[str] = mapped_column(String(20))
+    # Argon2id. A senha em si não fica guardada em lugar nenhum.
+    password_hash: Mapped[str] = mapped_column(Text)
+    active: Mapped[bool]
+    version: Mapped[int] = mapped_column(server_default="1")
+    created_at: Mapped[datetime] = mapped_column(server_default=func.clock_timestamp())
+
+
+class UserSession(Base):
+    """Um login aberto. Apagar a linha derruba o acesso na hora."""
+
+    __tablename__ = "user_sessions"
+    __table_args__ = (Index("ix_user_sessions_user_id", "user_id"),)
+
+    # Só o hash do token: ler esta tabela não dá acesso a ninguém.
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(server_default=func.clock_timestamp())
+    expires_at: Mapped[datetime]
+
+
+class LoginAttempts(Base):
+    """Tentativas de login por usuário, exista ele ou não. Some quando a pessoa consegue entrar."""
+
+    __tablename__ = "login_attempts"
+
+    username: Mapped[str] = mapped_column(String(32), primary_key=True)
+    attempts: Mapped[int]
+    window_started_at: Mapped[datetime] = mapped_column(server_default=func.clock_timestamp())
 
 
 class Product(Base):
@@ -82,7 +132,15 @@ class StockMovement(Base):
     reason: Mapped[str] = mapped_column(String(200))
     # Preenchido quando a saída foi uma venda.
     sale_id: Mapped[int | None] = mapped_column(ForeignKey("sales.id"))
+    # Quem fez. Nulo só no que é de antes do login existir, como nas outras tabelas.
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
     created_at: Mapped[datetime] = mapped_column(server_default=func.clock_timestamp())
+
+    created_by: Mapped[User | None] = relationship()
+
+    @property
+    def created_by_name(self) -> str | None:
+        return None if self.created_by is None else self.created_by.name
 
 
 class CashSession(Base):
@@ -116,6 +174,11 @@ class CashSession(Base):
     version: Mapped[int] = mapped_column(server_default="1")
     opened_at: Mapped[datetime] = mapped_column(server_default=func.clock_timestamp())
     closed_at: Mapped[datetime | None]
+    opened_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    closed_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+
+    opened_by: Mapped[User | None] = relationship(foreign_keys=opened_by_id)
+    closed_by: Mapped[User | None] = relationship(foreign_keys=closed_by_id)
 
 
 class Sale(Base):
@@ -134,10 +197,17 @@ class Sale(Base):
     total_cents: Mapped[int] = mapped_column(BigInteger)
     # Troco. Soma dos pagamentos = total + troco.
     change_cents: Mapped[int] = mapped_column(BigInteger)
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
     created_at: Mapped[datetime] = mapped_column(server_default=func.clock_timestamp())
+
+    created_by: Mapped[User | None] = relationship()
 
     items: Mapped[list["SaleItem"]] = relationship(order_by="SaleItem.id")
     payments: Mapped[list["Payment"]] = relationship(order_by="Payment.id")
+
+    @property
+    def created_by_name(self) -> str | None:
+        return None if self.created_by is None else self.created_by.name
 
 
 class SaleItem(Base):

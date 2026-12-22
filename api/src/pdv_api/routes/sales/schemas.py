@@ -72,6 +72,10 @@ class SaleResponse(BaseModel):
     change_cents: int = Field(description="Troco.")
     items: list[SaleItemResponse]
     payments: list[PaymentResponse]
+    # Com valor padrão porque o run_once relê respostas gravadas antes de o campo existir.
+    created_by_name: str | None = Field(
+        default=None, description="Quem vendeu. Nulo se foi antes de o login existir."
+    )
     created_at: datetime
 
 

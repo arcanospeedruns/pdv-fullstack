@@ -1,9 +1,10 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Path, Query
+from fastapi import APIRouter, Depends, Path, Query
 from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.orm import Session, selectinload
 
+from pdv_api.auth import CurrentUser, require_manager
 from pdv_api.database import DatabaseEngine
 from pdv_api.errors import AppError, ErrorCode, error_responses
 from pdv_api.events import add_sale_finished
@@ -45,12 +46,13 @@ SaleId = Annotated[int, Path(ge=1, le=9_007_199_254_740_991)]
         ErrorCode.SALE_TOTAL_CHANGED,
         ErrorCode.PAYMENT_INSUFFICIENT,
         ErrorCode.CHANGE_EXCEEDS_CASH,
+        ErrorCode.CROSS_ORIGIN_REQUEST,
         ErrorCode.REQUEST_ID_REUSED,
         ErrorCode.VALIDATION_ERROR,
         ErrorCode.DATABASE_UNAVAILABLE,
     ),
 )
-def create_sale(body: CreateSaleRequest, engine: DatabaseEngine) -> SaleResponse:
+def create_sale(body: CreateSaleRequest, engine: DatabaseEngine, user: CurrentUser) -> SaleResponse:
     def write(session: Session) -> SaleResponse:
         # Ordem das travas, igual em toda venda: primeiro o caixa, depois os produtos por id.
         cash_session = lock_open_cash_session(session, body.cash_session_id)
@@ -66,6 +68,7 @@ def create_sale(body: CreateSaleRequest, engine: DatabaseEngine) -> SaleResponse
 
         sale = Sale(
             cash_session_id=cash_session.id,
+            created_by_id=user.id,
             total_cents=total_cents,
             change_cents=_calculate_change(total_cents, body.payments),
             items=items,
@@ -83,6 +86,7 @@ def create_sale(body: CreateSaleRequest, engine: DatabaseEngine) -> SaleResponse
                 products[item.product_id],
                 -item.quantity,
                 f"Venda {sale.id}",
+                user_id=user.id,
                 sale_id=sale.id,
             )
         cash_session.version += 1
@@ -99,7 +103,10 @@ def create_sale(body: CreateSaleRequest, engine: DatabaseEngine) -> SaleResponse
     operation_id="listSales",
     summary="Listar vendas",
     description="Da mais nova para a mais antiga, com itens e pagamentos.",
-    responses=error_responses(ErrorCode.VALIDATION_ERROR, ErrorCode.DATABASE_UNAVAILABLE),
+    dependencies=[Depends(require_manager)],
+    responses=error_responses(
+        ErrorCode.PERMISSION_DENIED, ErrorCode.VALIDATION_ERROR, ErrorCode.DATABASE_UNAVAILABLE
+    ),
 )
 def list_sales(
     engine: DatabaseEngine,
@@ -117,7 +124,9 @@ def list_sales(
             select(Sale)
             .where(*filters)
             # Busca os itens e pagamentos de todas de uma vez, e não uma consulta por venda.
-            .options(selectinload(Sale.items), selectinload(Sale.payments))
+            .options(
+                selectinload(Sale.items), selectinload(Sale.payments), selectinload(Sale.created_by)
+            )
             .order_by(Sale.id.desc())
             .limit(limit)
             .offset(offset)
@@ -131,8 +140,12 @@ def list_sales(
     operation_id="getSale",
     summary="Consultar venda",
     description="Devolve a venda com os nomes e preços da hora em que foi feita.",
+    dependencies=[Depends(require_manager)],
     responses=error_responses(
-        ErrorCode.SALE_NOT_FOUND, ErrorCode.VALIDATION_ERROR, ErrorCode.DATABASE_UNAVAILABLE
+        ErrorCode.PERMISSION_DENIED,
+        ErrorCode.SALE_NOT_FOUND,
+        ErrorCode.VALIDATION_ERROR,
+        ErrorCode.DATABASE_UNAVAILABLE,
     ),
 )
 def get_sale(sale_id: SaleId, engine: DatabaseEngine) -> SaleResponse:

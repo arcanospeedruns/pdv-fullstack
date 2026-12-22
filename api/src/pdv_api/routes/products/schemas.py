@@ -104,6 +104,9 @@ class StockMovementResponse(BaseModel):
     sale_id: int | None = Field(
         default=None, description="A venda que tirou o item. Nulo se foi manual."
     )
+    created_by_name: str | None = Field(
+        default=None, description="Quem fez. Nulo se foi antes de o login existir."
+    )
     created_at: datetime
 
 

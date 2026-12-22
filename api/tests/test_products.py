@@ -5,6 +5,8 @@ import pytest
 from fastapi.testclient import TestClient
 from httpx2 import Response
 
+from pdv_api.auth import SESSION_COOKIE
+
 
 def create(client: TestClient, **changes: object) -> Response:
     body = {
@@ -185,6 +187,8 @@ def test_list_hides_inactive_and_paginates(client: TestClient) -> None:
 
 
 def test_database_down(client_without_database: TestClient) -> None:
+    client_without_database.cookies.set(SESSION_COOKIE, "qualquer")
+
     response = client_without_database.get("/products")
 
     assert response.status_code == 503

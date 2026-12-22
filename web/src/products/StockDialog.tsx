@@ -104,7 +104,10 @@ export function StockDialog({ product, onClose }: { product: Product; onClose: (
               <li key={movement.id}>
                 <span>
                   {movement.reason}
-                  <small>{formatDateTime(movement.created_at)}</small>
+                  <small>
+                    {formatDateTime(movement.created_at)}
+                    {movement.created_by_name && `, ${movement.created_by_name}`}
+                  </small>
                 </span>
                 <strong>
                   {movement.quantity_change > 0 ? "+" : "−"}

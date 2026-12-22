@@ -77,7 +77,7 @@ export function CheckoutPage() {
     if (error.code === "REQUEST_ID_REUSED") {
       setDialog(null);
       setNotice(
-        "A primeira tentativa desta venda foi gravada, com os itens de antes. Confira no relatório antes de cobrar de novo.",
+        "A primeira tentativa desta venda foi gravada, com os itens de antes. Peça ao gerente para conferir no relatório antes de cobrar de novo.",
       );
       setCart((latest) => ({ ...latest, requestId: crypto.randomUUID() }));
       queryClient.invalidateQueries();
@@ -108,7 +108,10 @@ export function CheckoutPage() {
         <header className="page-header">
           <div>
             <h1>Caixa {current.register_number}</h1>
-            <p className="muted">Aberto às {formatTime(current.opened_at)}</p>
+            <p className="muted">
+              Aberto às {formatTime(current.opened_at)}
+              {current.opened_by_name && ` por ${current.opened_by_name}`}
+            </p>
           </div>
           <button type="button" onClick={() => setDialog("close-cash")}>
             Fechar caixa

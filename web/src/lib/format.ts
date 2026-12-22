@@ -1,4 +1,4 @@
-import type { PaymentMethod } from "../api/client";
+import type { PaymentMethod, UserRole } from "../api/client";
 
 const money = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
 const time = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit" });
@@ -23,6 +23,11 @@ export function shiftDay(date: string, days: number): string {
   shifted.setUTCDate(shifted.getUTCDate() + days);
   return shifted.toISOString().slice(0, 10);
 }
+
+export const ROLE_LABELS: Record<UserRole, string> = {
+  CASHIER: "Operador de caixa",
+  MANAGER: "Gerente",
+};
 
 export const PAYMENT_LABELS: Record<PaymentMethod, string> = {
   CASH: "Dinheiro",

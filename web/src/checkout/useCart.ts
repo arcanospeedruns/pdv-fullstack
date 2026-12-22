@@ -15,3 +15,7 @@ export function useCart() {
   useEffect(() => sessionStorage.setItem(KEY, JSON.stringify(cart)), [cart]);
   return [cart, setCart] as const;
 }
+
+export function forgetCart() {
+  sessionStorage.removeItem(KEY);
+}

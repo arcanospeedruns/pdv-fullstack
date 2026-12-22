@@ -46,6 +46,11 @@ class CashSessionResponse(BaseModel):
         description="Contado menos esperado: negativo falta, positivo sobra."
     )
     version: int = Field(description="Muda a cada venda e no fechamento.")
+    # Com valor padrão porque o run_once relê respostas gravadas antes de o campo existir.
+    opened_by_name: str | None = Field(
+        default=None, description="Quem abriu. Nulo se foi antes de o login existir."
+    )
+    closed_by_name: str | None = Field(default=None, description="Quem fechou.")
     opened_at: datetime
     closed_at: datetime | None = Field(description="Nulo enquanto o caixa está aberto.")
 
