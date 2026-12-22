@@ -1,0 +1,3 @@
+# LF em todo lugar: no Windows o Git converteria para CRLF, e aí o formatador
+# e a comparação do openapi.json acusariam diferença sem nada ter mudado.
+* text=auto eol=lf

@@ -1,0 +1,19 @@
+# Segredos e configuração local
+.env
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+build/
+dist/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+
+# Editor e sistema
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
