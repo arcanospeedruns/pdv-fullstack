@@ -16,6 +16,9 @@ class Env(BaseSettings):
     host: str = "127.0.0.1"
     port: int = Field(default=8000, ge=1, le=65535)
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
+    # O cookie de login só viaja em HTTPS ou em localhost. Desligar só para testar por HTTP em outro
+    # endereço, como o IP da máquina na rede.
+    cookie_secure: bool = True
     # Define quando o dia da loja começa e termina, no relatório. O banco continua em UTC.
     store_timezone: ZoneInfo = ZoneInfo("America/Sao_Paulo")
 

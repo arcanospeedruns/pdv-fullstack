@@ -328,11 +328,58 @@ label {
   font-weight: 600;
 }
 
+.account {
+  display: grid;
+  gap: 12px;
+  margin-top: auto;
+  padding: 16px 10px 0;
+  border-top: 1px solid var(--line);
+  font-weight: 550;
+}
+
+.account button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.account svg {
+  width: 18px;
+  height: 18px;
+}
+
 .card {
   padding: 22px;
   border-radius: 14px;
   background: var(--card);
   box-shadow: var(--shadow);
+}
+
+/* Login */
+
+.login {
+  display: grid;
+  place-items: center;
+  padding: 24px;
+}
+
+.login .card {
+  width: min(400px, 100%);
+  padding: 32px;
+}
+
+.login .brand {
+  padding: 0 0 24px;
+}
+
+.login form {
+  display: grid;
+  gap: 20px;
+}
+
+.login form .muted {
+  margin-top: 8px;
 }
 
 /* Páginas */
@@ -721,6 +768,20 @@ td.name {
   gap: 16px;
 }
 
+/* Equipe */
+
+.team {
+  padding-block: 8px;
+}
+
+.team li:first-child {
+  border-top: 0;
+}
+
+.team .name {
+  font-weight: 550;
+}
+
 /* Relatório */
 
 .day-picker {
@@ -946,9 +1007,25 @@ td.name {
     padding: 6px 16px;
   }
 
-  .brand {
+  .side {
+    flex-wrap: wrap;
+  }
+
+  .side .brand {
     margin-right: auto;
     padding: 0;
+  }
+
+  .account {
+    display: flex;
+    align-items: center;
+    margin: 0;
+    padding: 0 0 0 8px;
+    border: 0;
+  }
+
+  .account small {
+    display: none;
   }
 
   .cart {
@@ -973,8 +1050,20 @@ td.name {
 }
 
 @media (max-width: 560px) {
+  /* Duas linhas: marca e conta em cima, páginas embaixo. */
+  .side::before {
+    content: "";
+    order: 1;
+    flex-basis: 100%;
+  }
+
   .side a {
+    order: 1;
     padding: 0 10px;
+  }
+
+  .team li {
+    flex-wrap: wrap;
   }
 
   .page,

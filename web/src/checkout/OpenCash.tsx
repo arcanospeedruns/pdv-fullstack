@@ -83,7 +83,10 @@ export function OpenCash({ openSessions, closed, notice, onChoose }: Props) {
               <li key={session.id}>
                 <span>
                   Caixa {session.register_number}
-                  <small>Aberto às {formatTime(session.opened_at)}</small>
+                  <small>
+                    Aberto às {formatTime(session.opened_at)}
+                    {session.opened_by_name && ` por ${session.opened_by_name}`}
+                  </small>
                 </span>
                 <button type="button" onClick={() => onChoose(session.register_number)}>
                   Continuar neste

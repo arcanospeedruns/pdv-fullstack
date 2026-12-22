@@ -10,6 +10,7 @@ def change_stock(
     quantity_change: int,
     reason: str,
     *,
+    user_id: int,
     sale_id: int | None = None,
 ) -> StockMovement:
     """Único lugar que muda o saldo. Quem chama já travou a linha do produto (FOR UPDATE)."""
@@ -26,6 +27,7 @@ def change_stock(
         stock_after=stock_after,
         reason=reason,
         sale_id=sale_id,
+        created_by_id=user_id,
     )
     session.add(movement)
     return movement

@@ -1,9 +1,10 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Path, Query
+from fastapi import APIRouter, Depends, Path, Query
 from sqlalchemy import ColumnElement, func, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
+from pdv_api.auth import CurrentManager, require_manager
 from pdv_api.database import DatabaseEngine, flush_unique
 from pdv_api.errors import AppError, ErrorCode, error_responses
 from pdv_api.idempotency import run_once
@@ -29,10 +30,13 @@ ProductId = Annotated[int, Path(ge=1, le=MAX_INTEGER)]
     "",
     status_code=201,
     operation_id="createProduct",
+    dependencies=[Depends(require_manager)],
     summary="Cadastrar produto",
     description="Cria o produto ativo e com estoque zero. O estoque entra por um movimento.",
     responses=error_responses(
         ErrorCode.PRODUCT_CODE_TAKEN,
+        ErrorCode.CROSS_ORIGIN_REQUEST,
+        ErrorCode.PERMISSION_DENIED,
         ErrorCode.REQUEST_ID_REUSED,
         ErrorCode.VALIDATION_ERROR,
         ErrorCode.DATABASE_UNAVAILABLE,
@@ -103,6 +107,7 @@ def get_product(product_id: ProductId, engine: DatabaseEngine) -> ProductRespons
 @router.put(
     "/{product_id}",
     operation_id="updateProduct",
+    dependencies=[Depends(require_manager)],
     summary="Alterar produto",
     description=(
         "Substitui os dados do cadastro. Só grava se `expected_version` for a versão atual. "
@@ -112,6 +117,8 @@ def get_product(product_id: ProductId, engine: DatabaseEngine) -> ProductRespons
         ErrorCode.PRODUCT_NOT_FOUND,
         ErrorCode.VERSION_CONFLICT,
         ErrorCode.PRODUCT_CODE_TAKEN,
+        ErrorCode.CROSS_ORIGIN_REQUEST,
+        ErrorCode.PERMISSION_DENIED,
         ErrorCode.REQUEST_ID_REUSED,
         ErrorCode.VALIDATION_ERROR,
         ErrorCode.DATABASE_UNAVAILABLE,
@@ -148,18 +155,25 @@ def update_product(
     responses=error_responses(
         ErrorCode.PRODUCT_NOT_FOUND,
         ErrorCode.INSUFFICIENT_STOCK,
+        ErrorCode.CROSS_ORIGIN_REQUEST,
+        ErrorCode.PERMISSION_DENIED,
         ErrorCode.REQUEST_ID_REUSED,
         ErrorCode.VALIDATION_ERROR,
         ErrorCode.DATABASE_UNAVAILABLE,
     ),
 )
 def create_stock_movement(
-    product_id: ProductId, body: CreateStockMovementRequest, engine: DatabaseEngine
+    product_id: ProductId,
+    body: CreateStockMovementRequest,
+    engine: DatabaseEngine,
+    user: CurrentManager,
 ) -> StockMovementResponse:
     def write(session: Session) -> StockMovementResponse:
         # Com a linha travada, ninguém muda o saldo entre a conferência e a gravação.
         product = _find_product(session, product_id, lock=True)
-        movement = change_stock(session, product, body.quantity_change, body.reason)
+        movement = change_stock(
+            session, product, body.quantity_change, body.reason, user_id=user.id
+        )
         session.flush()
         return StockMovementResponse.model_validate(movement)
 
@@ -171,8 +185,12 @@ def create_stock_movement(
     operation_id="listStockMovements",
     summary="Histórico de estoque",
     description="Movimentos do produto, do mais novo para o mais antigo.",
+    dependencies=[Depends(require_manager)],
     responses=error_responses(
-        ErrorCode.PRODUCT_NOT_FOUND, ErrorCode.VALIDATION_ERROR, ErrorCode.DATABASE_UNAVAILABLE
+        ErrorCode.PERMISSION_DENIED,
+        ErrorCode.PRODUCT_NOT_FOUND,
+        ErrorCode.VALIDATION_ERROR,
+        ErrorCode.DATABASE_UNAVAILABLE,
     ),
 )
 def list_stock_movements(
@@ -185,6 +203,7 @@ def list_stock_movements(
         movements = session.scalars(
             select(StockMovement)
             .where(of_product)
+            .options(selectinload(StockMovement.created_by))
             .order_by(StockMovement.id.desc())
             .limit(limit)
             .offset(offset)

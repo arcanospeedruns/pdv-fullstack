@@ -7,6 +7,8 @@ Ponto de venda (PDV) em construção, como projeto pessoal de portfólio. A idei
 ## O que já existe
 
 - Tela de caixa em React + TypeScript: busca por nome ou leitor de código de barras, pagamento dividido, troco e atalhos de teclado
+- Login com dois perfis: o operador abre o caixa, vende e fecha; o gerente também cuida de produtos, estoque, relatório e equipe
+- Caixa, venda e movimento de estoque guardam quem fez
 - Tela de cadastro de produtos e estoque, e relatório do dia
 - API em FastAPI ligada a um PostgreSQL, com verificação de saúde e log por requisição
 - Cadastro e busca de produtos, com preço em centavos
@@ -16,8 +18,6 @@ Ponto de venda (PDV) em construção, como projeto pessoal de portfólio. A idei
 - Recibo **simulado, sem valor fiscal**, gerado depois da venda por um segundo serviço, ligado por fila e com SQLite próprio
 - Tudo sobe com Docker Compose
 - Formato, lint, tipos, testes e contrato OpenAPI verificados por um comando em cada parte (API, recibos e tela), os mesmos que rodam no CI
-
-Próxima etapa: login.
 
 ## Como rodar
 
@@ -37,7 +37,7 @@ Você precisa do [Docker Desktop](https://docs.docker.com/get-started/get-docker
    docker compose up --build
    ```
 
-3. Abra <http://localhost:8080> para usar o PDV. Comece em **Produtos**, cadastrando um item e dando entrada no estoque, e depois abra o caixa.
+3. Abra <http://localhost:8080> para usar o PDV. Na primeira vez, a tela pede para criar o gerente: escolha o usuário e a senha, não existe um padrão. Depois, em **Produtos**, cadastre um item e dê entrada no estoque, e abra o caixa. Para testar como operador, cadastre um em **Equipe**.
 
    No GitHub Codespaces, abra a porta **8080** na aba Portas.
 
@@ -46,6 +46,8 @@ Você precisa do [Docker Desktop](https://docs.docker.com/get-started/get-docker
    As tabelas são criadas pelo serviço `migrate`, que roda as migrações e termina antes de a API subir.
 
    A fila tem um painel em <http://localhost:15672>, com o usuário e a senha dela que estão no `.env`.
+
+Esqueceu a senha do gerente? Veja [docs/runbooks/acesso.md](docs/runbooks/acesso.md).
 
 Se você já tinha um `.env` de antes da fila, acrescente `RABBITMQ_USER` e `RABBITMQ_PASSWORD`, como no `.env.example`.
 
@@ -81,7 +83,7 @@ Para atualizar o contrato depois de mudar uma rota: `uv run scripts/openapi.py` 
 Para mudar uma tabela, altere `models.py` e gere a migração com o banco no ar e a `DATABASE_URL` apontando para ele:
 
 ```
-uv run alembic revision --autogenerate --rev-id 0005 -m "o que mudou"
+uv run alembic revision --autogenerate --rev-id 0006 -m "o que mudou"
 ```
 
 Leia o arquivo gerado antes de usar. O Alembic não percebe tudo, como uma `CheckConstraint` nova em tabela que já existe.
@@ -97,7 +99,7 @@ flowchart LR
   fila --> rec[Serviço de recibos]
   fila -->|desistiu| dead[[receipts.dead]]
   rec --> sqlite[(SQLite)]
-  tela -->|recibo| rec
+  tela -->|recibo, com login conferido na API| rec
 ```
 
 ```
@@ -110,6 +112,9 @@ api/
     models.py       tabelas e constraints
     events.py       eventos para a fila, gravados com a escrita (outbox)
     publisher.py    outro processo: lê a outbox e publica na fila
+    auth.py         sessão, usuário logado e permissão de gerente
+    cross_origin.py recusa escrita vinda de outro site (CSRF)
+    passwords.py    hash e conferência de senha
     stock.py        muda o saldo e grava o movimento, para estoque e vendas
     idempotency.py  garante que uma escrita repetida só vale uma vez
     errors.py       códigos de erro e o status HTTP de cada um
@@ -132,6 +137,8 @@ web/
   src/
     App.tsx         menu e rotas
     api/            cliente da API, com os tipos gerados do openapi.json
+    auth/           login e criação do primeiro gerente
+    team/           equipe: operadores e gerentes
     checkout/       caixa: abrir, buscar, carrinho, receber e fechar
     products/       cadastro e estoque
     report/         relatório do dia
@@ -164,6 +171,14 @@ compose.yaml        banco, migrações, fila, API, publicador, recibos e tela
 - **Outbox.** Publicar direto da rota teria dois jeitos de dar errado: a venda grava e a fila está fora do ar, ou a mensagem sai e a venda é desfeita. O evento é gravado na transação da venda, e o publicador envia depois. Com a fila parada, o caixa continua vendendo.
 - **Pelo menos uma vez, sem efeito duplicado.** O publicador só marca o evento depois da confirmação do RabbitMQ, e o serviço de recibos só confirma a mensagem depois do commit. Uma queda no meio repete a mensagem, e a chave da venda no SQLite faz a repetição não mudar nada.
 - **O evento leva a venda inteira.** O serviço de recibos não consulta a API nem o banco dela, e funciona com os dois fora do ar.
+- **Sessão no banco, token em cookie.** O cookie é `HttpOnly`: um script injetado na página não lê o token, como leria no `localStorage`. A sessão fica no Postgres, só com o hash do token, então sair, desativar alguém ou trocar a senha vale na hora. Um JWT valeria até vencer. O custo é uma consulta por requisição.
+- **CSRF pelos headers do navegador.** O cookie vai sozinho em cada pedido, e outro site poderia se aproveitar disso. A API recusa escrita com `Sec-Fetch-Site` de outra origem e, sem ele, compara o `Origin` com o `Host`. A página não consegue forjar esses headers, então não há token para gerar e renovar. O cookie é também `SameSite=Strict`, como segunda barreira.
+- **Permissão na API, não na tela.** A tela esconde o que o operador não usa, mas quem recusa é a API. Um teste percorre todas as rotas do contrato, sem login e como operador, e uma rota nova sem dono definido faz ele falhar.
+- **Recibo atrás do mesmo login.** O serviço de recibos não conhece usuários. O nginx pergunta à API se a pessoa está logada antes de repassar. A porta 8001 direta não pede login, e por isso só abre na própria máquina.
+- **Dois limites no login.** A API conta por usuário (5 em 5 minutos), no banco, e o nginx por endereço. O primeiro segura quem insiste numa conta, o segundo quem passa por várias. O lado ruim: dá para travar o login de alguém de propósito, por até 5 minutos.
+- **Login errado não diz o que errou.** Usuário que não existe, senha errada e pessoa desativada recebem a mesma resposta, no mesmo tempo.
+- **Primeiro gerente criado na tela.** Sem usuário padrão, não há senha no repositório nem para alguém esquecer de trocar. Só funciona com o banco sem ninguém, então crie antes de expor o endereço.
+- **Sempre sobra um gerente ativo.** A regra trava os gerentes no banco, para dois não se rebaixarem ao mesmo tempo.
 - **Retry e dead-letter na própria fila.** Falha passageira volta com espera crescente, até 5 vezes. Mensagem inválida nem tenta de novo. As duas terminam em `receipts.dead`, sem travar as seguintes. O passo a passo está em [docs/runbooks/mensageria.md](docs/runbooks/mensageria.md).
 - **Contrato do evento testado dos dois lados.** A API compara o evento de uma venda com `contracts/sale.finished.json`, e o serviço de recibos lê o mesmo arquivo. Ele ignora campo que não conhece, para a API poder acrescentar um sem parar o outro lado.
 - **SQLite nos recibos.** Um processo só grava, e a consulta é por chave. Um segundo Postgres seria mais um servidor para cuidar, e usar o da API ligaria os dois serviços pelas tabelas.
@@ -171,7 +186,7 @@ compose.yaml        banco, migrações, fila, API, publicador, recibos e tela
 - **Eventos publicados ficam na outbox.** Servem para gerar um recibo de novo. A limpeza dos antigos ainda não existe.
 - **Simulação no nome.** As formas de pagamento são `CASH`, `SIMULATED_CARD` e `SIMULATED_PIX`, então não dá para confundir uma simulação com cobrança de verdade, nem direto no banco.
 - **Produto não é apagado, é desativado.** O histórico e as vendas vão continuar apontando para ele.
-- **Tela e API na mesma origem.** O nginx serve a tela e repassa `/api` para a API. O navegador só conhece um endereço, então não precisa de CORS, e no Codespaces basta abrir uma porta.
+- **Tela e API na mesma origem.** O nginx serve a tela e repassa `/api` para a API. O navegador só conhece um endereço, então não precisa de CORS, e no Codespaces basta abrir uma porta. A API não libera nenhuma outra origem.
 - **Uma intenção, um `request_id`.** Ele nasce com o carrinho ou com o formulário e vai igual em todas as tentativas. Por isso a tela pode repetir sozinha quando a resposta se perde, sem duplicar a venda.
 - **Carrinho no `sessionStorage`.** Sobrevive a um F5 e à troca de tela, e cada aba tem o seu.
 - **TanStack Query para os dados da API.** Cuida de cache, repetição e recarga depois de gravar. O resto é estado comum do React, sem biblioteca de estado global.

@@ -1,4 +1,4 @@
-import type { CashSession, Product } from "./api/client";
+import type { CashSession, Product, User } from "./api/client";
 
 export const product = (changes: Partial<Product> = {}): Product => ({
   id: 1,
@@ -10,6 +10,17 @@ export const product = (changes: Partial<Product> = {}): Product => ({
   version: 1,
   created_at: "2026-12-22T12:00:00Z",
   updated_at: "2026-12-22T12:00:00Z",
+  ...changes,
+});
+
+export const user = (changes: Partial<User> = {}): User => ({
+  id: 1,
+  username: "carla",
+  name: "Carla",
+  role: "MANAGER",
+  active: true,
+  version: 1,
+  created_at: "2026-12-22T12:00:00Z",
   ...changes,
 });
 

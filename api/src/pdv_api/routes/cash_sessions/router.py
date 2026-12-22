@@ -5,6 +5,7 @@ from fastapi import APIRouter, Path, Query
 from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.orm import Session
 
+from pdv_api.auth import CurrentUser
 from pdv_api.database import DatabaseEngine, flush_unique
 from pdv_api.errors import AppError, ErrorCode, error_responses
 from pdv_api.idempotency import run_once
@@ -14,6 +15,7 @@ from pdv_api.models import (
     Payment,
     PaymentMethod,
     Sale,
+    User,
 )
 from pdv_api.routes.cash_sessions.schemas import (
     CashSessionListResponse,
@@ -36,15 +38,20 @@ CashSessionId = Annotated[int, Path(ge=1, le=MAX_INTEGER)]
     description="Abre o caixa com o fundo de troco. Cada número de caixa só tem um aberto por vez.",
     responses=error_responses(
         ErrorCode.CASH_SESSION_ALREADY_OPEN,
+        ErrorCode.CROSS_ORIGIN_REQUEST,
         ErrorCode.REQUEST_ID_REUSED,
         ErrorCode.VALIDATION_ERROR,
         ErrorCode.DATABASE_UNAVAILABLE,
     ),
 )
-def open_cash_session(body: OpenCashSessionRequest, engine: DatabaseEngine) -> CashSessionResponse:
+def open_cash_session(
+    body: OpenCashSessionRequest, engine: DatabaseEngine, user: CurrentUser
+) -> CashSessionResponse:
     def write(session: Session) -> CashSessionResponse:
         cash_session = CashSession(
-            register_number=body.register_number, opening_cents=body.opening_cents
+            register_number=body.register_number,
+            opening_cents=body.opening_cents,
+            opened_by_id=user.id,
         )
         session.add(cash_session)
         flush_unique(
@@ -124,13 +131,17 @@ def get_cash_session(cash_session_id: CashSessionId, engine: DatabaseEngine) -> 
         ErrorCode.CASH_SESSION_NOT_FOUND,
         ErrorCode.CASH_SESSION_CLOSED,
         ErrorCode.VERSION_CONFLICT,
+        ErrorCode.CROSS_ORIGIN_REQUEST,
         ErrorCode.REQUEST_ID_REUSED,
         ErrorCode.VALIDATION_ERROR,
         ErrorCode.DATABASE_UNAVAILABLE,
     ),
 )
 def close_cash_session(
-    cash_session_id: CashSessionId, body: CloseCashSessionRequest, engine: DatabaseEngine
+    cash_session_id: CashSessionId,
+    body: CloseCashSessionRequest,
+    engine: DatabaseEngine,
+    user: CurrentUser,
 ) -> CashSessionResponse:
     def write(session: Session) -> CashSessionResponse:
         cash_session = lock_open_cash_session(session, cash_session_id)
@@ -142,6 +153,7 @@ def close_cash_session(
         cash_session.expected_cents = _to_responses(session, [cash_session])[0].expected_cents
         cash_session.counted_cents = body.counted_cents
         cash_session.closed_at = func.clock_timestamp()
+        cash_session.closed_by = session.get_one(User, user.id)
         cash_session.version += 1
         session.flush()
         return _to_responses(session, [cash_session])[0]
@@ -209,8 +221,14 @@ def _to_responses(
                 counted_cents=counted_cents,
                 difference_cents=None if counted_cents is None else counted_cents - expected_cents,
                 version=cash_session.version,
+                opened_by_name=_name_of(cash_session.opened_by),
+                closed_by_name=_name_of(cash_session.closed_by),
                 opened_at=cash_session.opened_at,
                 closed_at=cash_session.closed_at,
             )
         )
     return responses
+
+
+def _name_of(user: User | None) -> str | None:
+    return None if user is None else user.name

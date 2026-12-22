@@ -6,6 +6,34 @@ from uuid import uuid4
 from fastapi.testclient import TestClient
 from httpx2 import Response
 
+# Só para os testes.
+PASSWORD = "senha-de-teste"
+
+
+def create_first_manager(client: TestClient, **changes: object) -> Response:
+    body = {
+        "request_id": str(uuid4()),
+        "username": "gerente",
+        "name": "Gerente",
+        "password": PASSWORD,
+    }
+    return client.post("/auth/setup", json=body | changes)
+
+
+def create_user(client: TestClient, username: str, /, **changes: object) -> Response:
+    body = {
+        "request_id": str(uuid4()),
+        "username": username,
+        "name": username.title(),
+        "role": "CASHIER",
+        "password": PASSWORD,
+    }
+    return client.post("/users", json=body | changes)
+
+
+def login(client: TestClient, username: str, password: str = PASSWORD) -> Response:
+    return client.post("/auth/login", json={"username": username, "password": password})
+
 
 def create_product(
     client: TestClient, code: str = "CAFE", *, price_cents: int = 650, stock: int = 10
