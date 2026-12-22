@@ -1071,6 +1071,67 @@
           }
         }
       }
+    },
+    "/reports/daily": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "summary": "Relatório do dia",
+        "description": "Soma as vendas de um dia, de todos os caixas. O dia começa e termina à meia-noite no fuso da loja. Sem `date`, usa o dia de hoje.",
+        "operationId": "getDailyReport",
+        "parameters": [
+          {
+            "name": "date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DailyReportResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "VALIDATION_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "DATABASE_UNAVAILABLE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1372,6 +1433,66 @@
         ],
         "title": "CreateStockMovementRequest"
       },
+      "DailyReportResponse": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date",
+            "description": "O dia no fuso da loja."
+          },
+          "sales_count": {
+            "type": "integer",
+            "title": "Sales Count"
+          },
+          "total_cents": {
+            "type": "integer",
+            "title": "Total Cents"
+          },
+          "cash_sales_cents": {
+            "type": "integer",
+            "title": "Cash Sales Cents",
+            "description": "Vendas em dinheiro, já sem o troco."
+          },
+          "simulated_card_sales_cents": {
+            "type": "integer",
+            "title": "Simulated Card Sales Cents"
+          },
+          "simulated_pix_sales_cents": {
+            "type": "integer",
+            "title": "Simulated Pix Sales Cents"
+          },
+          "hours": {
+            "items": {
+              "$ref": "#/components/schemas/ReportHourResponse"
+            },
+            "type": "array",
+            "title": "Hours",
+            "description": "Só as horas que tiveram venda, em ordem."
+          },
+          "top_products": {
+            "items": {
+              "$ref": "#/components/schemas/ReportProductResponse"
+            },
+            "type": "array",
+            "title": "Top Products",
+            "description": "Os 10 produtos que mais venderam em valor."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "date",
+          "sales_count",
+          "total_cents",
+          "cash_sales_cents",
+          "simulated_card_sales_cents",
+          "simulated_pix_sales_cents",
+          "hours",
+          "top_products"
+        ],
+        "title": "DailyReportResponse"
+      },
       "ErrorCode": {
         "type": "string",
         "enum": [
@@ -1594,6 +1715,61 @@
           "updated_at"
         ],
         "title": "ProductResponse"
+      },
+      "ReportHourResponse": {
+        "properties": {
+          "hour": {
+            "type": "integer",
+            "title": "Hour",
+            "description": "Hora cheia no fuso da loja: 14 vai das 14:00 às 14:59."
+          },
+          "sales_count": {
+            "type": "integer",
+            "title": "Sales Count"
+          },
+          "total_cents": {
+            "type": "integer",
+            "title": "Total Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "hour",
+          "sales_count",
+          "total_cents"
+        ],
+        "title": "ReportHourResponse"
+      },
+      "ReportProductResponse": {
+        "properties": {
+          "product_id": {
+            "type": "integer",
+            "title": "Product Id"
+          },
+          "product_name": {
+            "type": "string",
+            "title": "Product Name",
+            "description": "Nome atual do cadastro."
+          },
+          "quantity": {
+            "type": "integer",
+            "title": "Quantity"
+          },
+          "total_cents": {
+            "type": "integer",
+            "title": "Total Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "product_id",
+          "product_name",
+          "quantity",
+          "total_cents"
+        ],
+        "title": "ReportProductResponse"
       },
       "SaleItemRequest": {
         "properties": {

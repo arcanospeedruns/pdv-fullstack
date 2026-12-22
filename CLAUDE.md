@@ -1,6 +1,6 @@
 # PDV Full Stack
 
-API em Python 3.13 (FastAPI, SQLAlchemy síncrono, psycopg) com PostgreSQL 18. O mapa do código e as decisões estão no `README.md`.
+API em Python 3.13 (FastAPI, SQLAlchemy síncrono, psycopg) com PostgreSQL 18, em `api/`. Tela em React + TypeScript (Vite, TanStack Query, openapi-fetch), em `web/`. O mapa do código e as decisões estão no `README.md`.
 
 ## Comandos
 
@@ -12,6 +12,13 @@ Rodar dentro de `api/`, com o Docker aberto:
 - `uv run pytest tests/test_health.py`: um arquivo de teste só.
 - `uv run alembic revision --autogenerate --rev-id <próximo> -m "<o que mudou>"`: migração nova. Precisa da `DATABASE_URL` e do banco na última versão. Ler o arquivo antes de usar.
 
+Rodar dentro de `web/`:
+
+- `npm run check`: todas as verificações da tela. Também tem que passar antes de cada commit.
+- `npm run format`: corrige formato e lint.
+- `npm run types`: regenera `src/api/schema.d.ts` a partir do `openapi.json`. Não editar esse arquivo à mão.
+- `npm run dev`: tela com atualização instantânea, usando a API do Docker Compose na porta 8000.
+
 ## Rota nova
 
 1. Criar `routes/<recurso>/schemas.py` com modelos pydantic `extra="forbid"`, na entrada e na saída.
@@ -19,7 +26,7 @@ Rodar dentro de `api/`, com o Docker aberto:
 3. Registrar o router em `app.py`.
 4. Erro novo: código em `ErrorCode` e status em `ERROR_STATUS`, no `errors.py`.
 5. Testar também os erros esperados, contra o Postgres dos testes.
-6. Regenerar o `openapi.json`.
+6. Regenerar o `openapi.json` e, em `web/`, os tipos.
 
 ## Regras
 
@@ -33,6 +40,8 @@ Rodar dentro de `api/`, com o Docker aberto:
 - Datas em UTC, ISO 8601.
 - Rota que usa o banco é `def`, não `async def`: a consulta bloqueia.
 - Log sem body, headers, query string ou dado sensível.
+- Na tela, toda chamada à API passa por `unwrap` e todo erro é decidido pelo `code`, nunca pelo texto.
+- O `request_id` nasce com o carrinho ou o formulário, não no envio: a repetição automática depende disso.
 - Simulação de pagamento ou nota fiscal sempre marcada como simulação.
 - Commits só no nome do autor, sem linha de coautoria.
 
@@ -43,3 +52,6 @@ Rodar dentro de `api/`, com o Docker aberto:
 - O autogenerate do Alembic não vê `CheckConstraint` nova em tabela que já existe: escrever à mão. O `test_migrations.py` também não pega.
 - Campo novo na resposta de uma escrita precisa de valor padrão: o `run_once` relê respostas gravadas antes de o campo existir.
 - O commit da transação fica dentro da rota (`run_once`), não numa dependência com `yield`, que por padrão só termina depois de a resposta sair.
+- O `showModal` põe o foco no primeiro botão da janela. Para focar outro elemento, usar `data-autofocus`: o `autoFocus` do React roda com o `<dialog>` ainda escondido.
+- O nginx só aceita recursos do próprio endereço (Content-Security-Policy). Fonte ou script de fora não carrega.
+- O TypeScript fica na 5.9: o `openapi-typescript` ainda não aceita versões mais novas.
