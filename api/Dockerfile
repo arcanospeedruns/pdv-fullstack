@@ -12,6 +12,8 @@ FROM python:3.13-slim
 RUN useradd --system --no-create-home pdv
 WORKDIR /app
 COPY --from=builder /app /app
+COPY alembic.ini ./
+COPY migrations ./migrations
 ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1
 USER pdv
 CMD ["python", "-m", "pdv_api.main"]
