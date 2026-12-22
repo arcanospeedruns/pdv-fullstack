@@ -18,3 +18,11 @@ def test_invalid_database_url_does_not_leak_password(monkeypatch: pytest.MonkeyP
         Env()
 
     assert "senha-secreta" not in str(raised.value)
+
+
+def test_unknown_timezone_stops_startup(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg://pdv:pdv@db/pdv")
+    monkeypatch.setenv("STORE_TIMEZONE", "America/Sampa")
+
+    with pytest.raises(ValidationError, match="store_timezone"):
+        Env()

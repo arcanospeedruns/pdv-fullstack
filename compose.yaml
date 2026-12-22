@@ -30,6 +30,7 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
       HOST: 0.0.0.0
+      STORE_TIMEZONE: ${STORE_TIMEZONE:-America/Sao_Paulo}
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:
@@ -55,6 +56,19 @@ services:
           target: /app/src
         - action: rebuild
           path: ./api/uv.lock
+
+  # A tela, servida pelo nginx, que também repassa /api para a API.
+  web:
+    build: ./web
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+    develop:
+      watch:
+        - action: rebuild
+          path: ./web/src
 
 volumes:
   db-data:

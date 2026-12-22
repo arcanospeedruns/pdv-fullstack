@@ -1,5 +1,7 @@
-from typing import Literal
+from typing import Annotated, Literal
+from zoneinfo import ZoneInfo
 
+from fastapi import Depends, Request
 from pydantic import Field, PostgresDsn
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -14,3 +16,13 @@ class Env(BaseSettings):
     host: str = "127.0.0.1"
     port: int = Field(default=8000, ge=1, le=65535)
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
+    # Define quando o dia da loja começa e termina, no relatório. O banco continua em UTC.
+    store_timezone: ZoneInfo = ZoneInfo("America/Sao_Paulo")
+
+
+def get_store_timezone(request: Request) -> ZoneInfo:
+    timezone: ZoneInfo = request.app.state.store_timezone
+    return timezone
+
+
+StoreTimezone = Annotated[ZoneInfo, Depends(get_store_timezone)]

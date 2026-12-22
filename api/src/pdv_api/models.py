@@ -126,6 +126,7 @@ class Sale(Base):
         CheckConstraint("total_cents > 0", name="total_positive"),
         CheckConstraint("change_cents >= 0", name="change_not_negative"),
         Index("ix_sales_cash_session_id_id", "cash_session_id", "id"),
+        Index("ix_sales_created_at", "created_at"),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
