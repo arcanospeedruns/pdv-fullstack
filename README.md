@@ -5,10 +5,12 @@ Ponto de venda (PDV) em construção, como projeto pessoal de portfólio. A idei
 ## O que já existe
 
 - API em FastAPI ligada a um PostgreSQL, com verificação de saúde e log por requisição
+- Cadastro e busca de produtos, com preço em centavos
+- Estoque com histórico: toda entrada ou saída tem motivo, e o saldo nunca fica negativo
 - Tudo sobe com Docker Compose
 - Formato, lint, tipos, testes, contrato OpenAPI e build da imagem verificados por um comando só, o mesmo que roda no CI
 
-Próximas etapas: produtos e estoque, caixa e vendas, front em React + TypeScript, fila com serviço consumidor.
+Próximas etapas: caixa e vendas, front em React + TypeScript, fila com serviço consumidor.
 
 ## Como rodar
 
@@ -30,6 +32,8 @@ Você precisa do [Docker Desktop](https://docs.docker.com/get-started/get-docker
 
 3. Abra <http://localhost:8000/docs> para ver a documentação da API, ou <http://localhost:8000/health/ready> para confirmar que ela fala com o banco.
 
+   As tabelas são criadas pelo serviço `migrate`, que roda as migrações e termina antes de a API subir.
+
 Para reiniciar a API sozinha a cada mudança no código, use `docker compose up --build --watch`. Para parar, `docker compose down`. Os dados do banco continuam no volume `db-data`.
 
 A senha do banco é gravada na primeira vez que ele sobe. Trocar o `.env` depois não muda a senha do volume que já existe.
@@ -47,6 +51,14 @@ Para corrigir o formato: `uv run ruff format .`
 
 Para atualizar o contrato depois de mudar uma rota: `uv run scripts/openapi.py`
 
+Para mudar uma tabela, altere `models.py` e gere a migração com o banco no ar e a `DATABASE_URL` apontando para ele:
+
+```
+uv run alembic revision --autogenerate --rev-id 0002 -m "o que mudou"
+```
+
+Leia o arquivo gerado antes de usar. O Alembic não percebe tudo, como uma `CheckConstraint` nova em tabela que já existe.
+
 ## Arquitetura
 
 ```
@@ -56,13 +68,16 @@ api/
     app.py          monta a aplicação: banco, erros, log e rotas
     config/env.py   variáveis de ambiente validadas
     database.py     pool de conexões
+    models.py       tabelas e constraints
+    idempotency.py  garante que uma escrita repetida só vale uma vez
     errors.py       códigos de erro e o status HTTP de cada um
     request_log.py  id e log de cada requisição
     routes/         uma pasta por recurso, com rotas e schemas
+  migrations/       migrações do Alembic, em ordem
   tests/            pytest contra um Postgres de verdade
   scripts/          check e geração do openapi.json
   openapi.json      contrato da API, versionado
-compose.yaml        API e banco
+compose.yaml        banco, migrações e API
 ```
 
 ## Decisões
@@ -73,6 +88,13 @@ compose.yaml        API e banco
 - **Contrato versionado.** O `openapi.json` fica no repositório e o CI falha se ele não bater com o código. O front vai gerar o cliente tipado a partir dele.
 - **Erros com código estável.** O cliente decide pelo código, como `DATABASE_UNAVAILABLE`, e o texto pode mudar sem quebrar ninguém.
 - **SQLAlchemy síncrono.** É mais simples de ler e depurar, e o FastAPI roda essas rotas em threads. Para o volume de um PDV, o ganho do modo assíncrono não paga a complexidade.
+- **Migração fora da partida da API.** Um serviço separado roda `alembic upgrade head` e a API espera ele terminar. Com várias cópias da API no ar, cada uma tentaria mudar as tabelas ao mesmo tempo.
+- **Saldo e histórico juntos.** `products.stock_quantity` dá o saldo sem somar o histórico a cada busca, e `stock_movements` diz como se chegou nele. Os dois mudam na mesma transação.
+- **Trava na linha do produto.** Movimentar o estoque usa `SELECT ... FOR UPDATE`. Dois caixas vendendo a última unidade entram em fila, e o segundo recebe `INSUFFICIENT_STOCK`. A constraint `stock_quantity >= 0` segura o caso de alguém mexer no banco por fora da API.
+- **`request_id` em toda escrita.** Se a rede cair depois de gravar, o cliente repete com o mesmo `request_id` e recebe a resposta original, sem gravar de novo. Ele fica na mesma transação da escrita, então um não existe sem o outro. A limpeza dos antigos ainda não existe.
+- **`expected_version` no cadastro, não no estoque.** Alterar um produto substitui os dados, e duas telas abertas poderiam se sobrescrever. Um movimento de estoque soma ou subtrai, então a ordem não importa e ele não mexe na versão.
+- **Produto não é apagado, é desativado.** O histórico e as vendas vão continuar apontando para ele.
+- **Estoque em unidades inteiras.** Produto vendido por peso fica fora por enquanto.
 
 ## Licença
 

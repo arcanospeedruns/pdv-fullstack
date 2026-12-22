@@ -1,22 +1,41 @@
+import logging
 from enum import StrEnum
 from http import HTTPStatus
+from typing import Any
 
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict
+from sqlalchemy.exc import OperationalError, SQLAlchemyError
+from sqlalchemy.exc import TimeoutError as PoolTimeoutError
+
+logger = logging.getLogger(__name__)
 
 
 class ErrorCode(StrEnum):
     """Códigos estáveis: o front decide o que fazer pelo código, nunca pelo texto."""
 
     DATABASE_UNAVAILABLE = "DATABASE_UNAVAILABLE"
+    INSUFFICIENT_STOCK = "INSUFFICIENT_STOCK"
     INTERNAL_ERROR = "INTERNAL_ERROR"
+    PRODUCT_CODE_TAKEN = "PRODUCT_CODE_TAKEN"
+    PRODUCT_NOT_FOUND = "PRODUCT_NOT_FOUND"
+    REQUEST_ID_REUSED = "REQUEST_ID_REUSED"
+    VALIDATION_ERROR = "VALIDATION_ERROR"
+    VERSION_CONFLICT = "VERSION_CONFLICT"
 
 
 # Único lugar que liga código de erro a status HTTP.
 ERROR_STATUS: dict[ErrorCode, HTTPStatus] = {
     ErrorCode.DATABASE_UNAVAILABLE: HTTPStatus.SERVICE_UNAVAILABLE,
+    ErrorCode.INSUFFICIENT_STOCK: HTTPStatus.CONFLICT,
     ErrorCode.INTERNAL_ERROR: HTTPStatus.INTERNAL_SERVER_ERROR,
+    ErrorCode.PRODUCT_CODE_TAKEN: HTTPStatus.CONFLICT,
+    ErrorCode.PRODUCT_NOT_FOUND: HTTPStatus.NOT_FOUND,
+    ErrorCode.REQUEST_ID_REUSED: HTTPStatus.CONFLICT,
+    ErrorCode.VALIDATION_ERROR: HTTPStatus.UNPROCESSABLE_CONTENT,
+    ErrorCode.VERSION_CONFLICT: HTTPStatus.CONFLICT,
 }
 
 
@@ -36,6 +55,15 @@ class AppError(Exception):
         self.message = message
 
 
+def error_responses(*codes: ErrorCode) -> dict[int | str, dict[str, Any]]:
+    """Monta o `responses` de uma rota: um item por status, com os códigos possíveis."""
+    responses: dict[int | str, dict[str, Any]] = {}
+    for status in sorted({ERROR_STATUS[code] for code in codes}):
+        names = sorted(code.value for code in codes if ERROR_STATUS[code] == status)
+        responses[status.value] = {"model": ErrorResponse, "description": ", ".join(names)}
+    return responses
+
+
 def error_response(request: Request, code: ErrorCode, message: str) -> JSONResponse:
     request.state.result_code = code.value  # vai para o log da requisição
     body = ErrorResponse(code=code, message=message)
@@ -46,3 +74,21 @@ def register_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(AppError)
     async def handle_app_error(request: Request, error: AppError) -> JSONResponse:
         return error_response(request, error.code, error.message)
+
+    @app.exception_handler(RequestValidationError)
+    async def handle_validation_error(
+        request: Request, error: RequestValidationError
+    ) -> JSONResponse:
+        # Só o nome dos campos: o valor recusado não volta na resposta.
+        fields = sorted({".".join(str(part) for part in item["loc"]) for item in error.errors()})
+        return error_response(
+            request, ErrorCode.VALIDATION_ERROR, f"Campos inválidos: {', '.join(fields)}."
+        )
+
+    @app.exception_handler(OperationalError)
+    @app.exception_handler(PoolTimeoutError)
+    async def handle_database_error(request: Request, error: SQLAlchemyError) -> JSONResponse:
+        logger.warning("banco indisponível: %s", type(error).__name__)
+        return error_response(
+            request, ErrorCode.DATABASE_UNAVAILABLE, "Banco de dados indisponível."
+        )

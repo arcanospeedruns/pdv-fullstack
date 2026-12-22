@@ -8,6 +8,7 @@ from pdv_api.database import create_database_engine
 from pdv_api.errors import register_error_handlers
 from pdv_api.request_log import register_request_log
 from pdv_api.routes.health.router import router as health_router
+from pdv_api.routes.products.router import router as products_router
 
 
 def create_app(env: Env) -> FastAPI:
@@ -25,4 +26,5 @@ def create_app(env: Env) -> FastAPI:
     register_error_handlers(app)
     register_request_log(app)
     app.include_router(health_router)
+    app.include_router(products_router)
     return app

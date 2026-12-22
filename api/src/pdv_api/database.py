@@ -12,7 +12,8 @@ def create_database_engine(env: Env) -> Engine:
         str(env.database_url),
         # Testa a conexão antes de usar: se o banco reiniciou, o pool se recupera sozinho.
         pool_pre_ping=True,
-        connect_args={"connect_timeout": 3},
+        # timezone=UTC: as datas saem do banco em UTC, seja qual for a configuração do servidor.
+        connect_args={"connect_timeout": 3, "options": "-c timezone=UTC"},
     )
 
 
